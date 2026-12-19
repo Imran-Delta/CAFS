@@ -397,3 +397,77 @@ fn ecc_types_across_structure_sizes() {
     assert!(at(6, 3584, "rs16i").unwrap() < 20, "a full rewrite spread over many chunks does not survive tearing");
     assert!(at(1, 48, "rs16o").unwrap() < at(1, 48, "rs16i").unwrap(), "a trailer outside the code is a weak spot when D is small");
 }
+
+/// What ECC would cost if it protected whole blocks of a configurable
+/// block_size (zone/data ECC, A14) rather than a 4096 B anchor unit.
+/// Throughput is for THIS scalar, unoptimised codec on one core; tuned
+/// GF(256) implementations (SIMD) are far faster, so read the numbers as
+/// an upper bound on cost, the overhead column as exact.
+#[test]
+fn ecc_throughput_by_block_size() {
+    use std::hint::black_box;
+    let budget: usize = if cfg!(debug_assertions) { 400_000 } else { 3_000_000 };
+    let rs = Rs::new(16);
+    println!("\nRS nsym=16 over a whole block (codewords of <=239 data bytes)");
+    println!("{:>9} {:>9} {:>8} {:>9} {:>11} {:>12} {:>13} {:>11}", "block", "codewords", "parity", "overhead", "encode MB/s", "ecc-check MB/s", "repair 8B MB/s", "blake3 MB/s");
+    for &b in &[4096usize, 32768, 65536, 262_144, 1_048_576] {
+        let mut r = Rng::new(b as u64);
+        let mut data = vec![0u8; b];
+        r.fill(&mut data);
+        let cw = b.div_ceil(239);
+        let k = b.div_ceil(cw);
+        data.resize(k * cw, 0);
+        let reps = (budget / b).max(1);
+        let mb = |secs: f64| (reps * b) as f64 / secs / 1e6;
+
+        let t0 = Instant::now();
+        for _ in 0..reps {
+            for w in data.chunks(k) {
+                black_box(rs.parity(w));
+            }
+        }
+        let enc = mb(t0.elapsed().as_secs_f64());
+
+        let words: Vec<Vec<u8>> = data
+            .chunks(k)
+            .map(|w| {
+                let mut v = w.to_vec();
+                v.extend(rs.parity(w));
+                v
+            })
+            .collect();
+        let mut clean = words.clone();
+        let t0 = Instant::now();
+        for _ in 0..reps {
+            for w in clean.iter_mut() {
+                black_box(rs.correct(w).unwrap());
+            }
+        }
+        let chk = mb(t0.elapsed().as_secs_f64());
+
+        let mut bad = words.clone();
+        for _ in 0..8 {
+            let (c, i) = (r.below(cw), r.below(k));
+            bad[c][i] ^= (r.next() as u8) | 1;
+        }
+        let t0 = Instant::now();
+        for _ in 0..reps {
+            let mut w2 = bad.clone();
+            for w in w2.iter_mut() {
+                black_box(rs.correct(w).unwrap());
+            }
+        }
+        let rep = mb(t0.elapsed().as_secs_f64());
+
+        let t0 = Instant::now();
+        for _ in 0..reps {
+            black_box(blake3::hash(&data));
+        }
+        let hsh = mb(t0.elapsed().as_secs_f64());
+
+        println!(
+            "{:>7}Ki {:>9} {:>7}B {:>8.1}% {:>11.0} {:>12.0} {:>13.0} {:>11.0}",
+            b / 1024, cw, cw * 16, (cw * 16) as f64 * 100.0 / b as f64, enc, chk, rep, hsh
+        );
+    }
+}
