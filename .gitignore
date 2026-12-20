@@ -6,9 +6,7 @@
 *.dll
 *.dylib
 fs
-fs.exe
-myfs
-myfs.exe
+*.exe
 
 # Backup files
 *~
@@ -28,6 +26,7 @@ myfs.exe
 *.img
 *.mount
 .cache/
+*.patch
 
 # IDE
 .vscode/
