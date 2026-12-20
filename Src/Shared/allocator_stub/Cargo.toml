@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# SPDX-FileCopyrightText: 2026 Sen
+
+[package]
+name = "allocator_stub"
+version = "0.1.0"
+edition = "2021"
+license = "BSD-3-Clause"
+description = "Fake allocator for I/O Engine tests (AS-009, AS-055): hands out a slip for a free range of the size asked, at once."
+
+[lib]
+name = "allocator_stub"
+path = "src/lib.rs"
+
+[dependencies]
+# none on purpose: the stub is plain logic
