@@ -1,7 +1,7 @@
 # CAFS — Open items
 
 **Status:** CURRENT (living document)
-**Updated:** 2026-10-24
+**Updated:** 2026-12-19
 **Replaces the open lists in:** `JOB3-OVERVIEW`, `cafs-closeout-2026-08-29-night`,
 `cafs-roadmap-2026-08-29`, `cafs-io-engine-questions-2026-08-30`,
 `cafs-session-evaluation-2026-08-29`, and the unresolved parts of
@@ -66,6 +66,7 @@ to build the PoC · **Post-PoC** · **Later**.
 | C7 | Copy-operation "fork" philosophy: do copies share the identifier until modified? | Deferred by Imran |
 | C8 | Metadata dedup | Deferred 2026-09-08 |
 | C9 | B-tree rebalancing (implementation question) | `fs.info` 7b |
+| C10 | Pagefile or swapfile = a `raw` file (ADR-027, ADR-049). Exact path and directory rules already exist (`config.fs [optimization.file_overrides]` and `dir_overrides`; flags are stored in the inode). New and open: (1) add glob patterns to those rules; (2) where the size comes from (raw allocates fully up front, but create() gives no size; allocate at the first explicit set-size?); (3) `raw` needs one contiguous extent, so a fragmented volume can return NoSpace with space free. | Idea 2026-12-19; `ASSUMPTIONS.md` AS-039 |
 
 ## D. Runtime, process and format-detail items
 
@@ -86,6 +87,8 @@ to build the PoC · **Post-PoC** · **Later**.
 | D13 | Windows Event ID mapping for every named error |
 | D14 | Config: `[dedup_table]` bucket count, hash-table toggle token names, `flag_group` placement, option for both immutable flags forcing `raw` (proposed default off) |
 | D15 | Redundancy: byte-identical backup copies vs deduping controllers; ECC warning mechanism; ADR-065 revision; audit assumptions that raw blocks have refcount 1 |
+| D16 | Test (goal: pick a default): transform timing, method A (write hot, housekeeping converts later) vs method B (compute in memory, write the final form), per transform, on a RAM device. Encryption is B only. See `ASSUMPTIONS.md` AS-038. Needs the allocator. |
+| D17 | Allocator method tests (A, B, C, then the allocator) on the 64 GB volume, after the I/O Engine is done. The allocator tests need only metadata, so the large address space can also be simulated in RAM first. Which drive holds the 64 GB volume? (AS-020: no CAFS tests on the old HDD.) |
 
 ## E. Licensing and platform (see `Research/LICENSE_RESEARCH.md` section 6)
 
