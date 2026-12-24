@@ -26,7 +26,10 @@ fs
 *.img
 *.mount
 .cache/
+
+# Pseudo-temporary files
 *.patch
+.venv/
 
 # IDE
 .vscode/
