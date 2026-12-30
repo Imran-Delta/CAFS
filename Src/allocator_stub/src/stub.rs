@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // SPDX-FileCopyrightText: 2026 Sen
 
+//! [STAND-IN] Replaced by the real allocator. Tests in this file are [PROPOSAL].
+//!
 //! The stub itself. Pseudo code: `Docs/allocator_stub.pseudo.md`.
 //!
 //! ASSUME AS-009: the allocator exists; this is the fake used to test the
@@ -134,17 +136,58 @@ impl<C: Clock> Stub<C> {
     /// Uses the stub's own copy of the slip, not the caller's, so a caller
     /// that changed its copy cannot free a range it was never given.
     pub fn release(&mut self, slip: &Slip) -> Result<(), StubError> {
-        let pos = self
-            .live
-            .iter()
-            .position(|s| s.id == slip.id)
-            .ok_or(StubError::UnknownSlip)?;
-        let given = self.live.remove(pos);
+        let given = self.end_slip(slip)?;
+        self.free(given.extent);
+        Ok(())
+    }
 
-        let at = self
-            .free_runs
-            .partition_point(|r| r.start < given.extent.start);
-        self.free_runs.insert(at, given.extent);
+    /// End a slip but keep its range taken (used by `disk_alloc` once a file
+    /// is in the table). Returns the stub's own copy.
+    pub fn end_slip(&mut self, slip: &Slip) -> Result<Slip, StubError> {
+        let pos = self.position(slip)?;
+        Ok(self.live.remove(pos))
+    }
+
+    /// The stub's own copy of a live slip.
+    pub fn live_slip(&self, slip: &Slip) -> Result<&Slip, StubError> {
+        Ok(&self.live[self.position(slip)?])
+    }
+
+    /// True if any slip for this file is still out.
+    pub fn has_live(&self, file_id: u64) -> bool {
+        self.live.iter().any(|s| s.file_id == file_id)
+    }
+
+    /// A slip on a range that is already taken (to read a stored file).
+    /// The caller must know the range belongs to `file_id`.
+    pub fn grant_existing(&mut self, file_id: u64, extent: Extent, writes: bool) -> Slip {
+        let deadline_ms = self
+            .ttl_ms
+            .map(|ttl| self.clock.now_ms().saturating_add(ttl));
+        let mut slip = Slip {
+            id: self.next_id,
+            file_id,
+            extent,
+            writes,
+            deadline_ms,
+            tag: 0,
+        };
+        self.next_id += 1;
+        slip.sign(self.key);
+        self.live.push(slip.clone());
+        slip
+    }
+
+    /// True if the slip's deadline has passed.
+    pub fn expired(&self, slip: &Slip) -> bool {
+        slip.deadline_ms.is_some_and(|d| self.clock.now_ms() >= d)
+    }
+
+    /// Put a taken range back in the free map and merge it with its neighbours.
+    /// The caller must know no slip and no table entry still covers it.
+    pub fn free(&mut self, extent: Extent) {
+        let at = self.free_runs.partition_point(|r| r.start < extent.start);
+        self.free_runs.insert(at, extent);
         // Merge with the next run, then with the previous one.
         if at + 1 < self.free_runs.len() {
             let (cur, next) = (self.free_runs[at], self.free_runs[at + 1]);
@@ -160,7 +203,13 @@ impl<C: Clock> Stub<C> {
                 self.free_runs.remove(at);
             }
         }
-        Ok(())
+    }
+
+    fn position(&self, slip: &Slip) -> Result<usize, StubError> {
+        self.live
+            .iter()
+            .position(|s| s.id == slip.id)
+            .ok_or(StubError::UnknownSlip)
     }
 
     /// The free map, sorted, for tests to inspect.

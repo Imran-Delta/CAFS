@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // SPDX-FileCopyrightText: 2026 Sen
 
+//! [STAND-IN] Replaced by the real allocator. Tests in this file are [PROPOSAL].
+//!
 //! Time source for slip deadlines.
 //!
 //! ASSUME AS-045: deadlines are in milliseconds. The real clock will be a
