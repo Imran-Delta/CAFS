@@ -7,6 +7,7 @@
 *.dylib
 fs
 *.exe
+*.img
 
 # Backup files
 *~
@@ -29,6 +30,7 @@ fs
 
 # Pseudo-temporary files
 *.patch
+*.diff
 .venv/
 
 # IDE
