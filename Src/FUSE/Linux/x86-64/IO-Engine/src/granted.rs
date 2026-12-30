@@ -108,10 +108,9 @@ impl<D: Device, C: Clock> Granted<D, C> {
         }
     }
 
-    /// On error also returns how many leading bytes were fully handed over.
-    /// QUESTION: the pseudo code promises the rest is untouched, but a failed
-    /// `write_at` may have written part of its chunk. So `written` is a LOWER
-    /// BOUND after an engine error, and exact after a slip error.
+    /// On error also returns `written`: AT LEAST that many leading bytes were
+    /// handed over. Treat the rest of the range as unknown, since a failed
+    /// `write_at` may have written part of its chunk.
     /// Check and write are not atomic; the allocator's quarantine covers that
     /// (AS-051).
     pub fn write_granted(

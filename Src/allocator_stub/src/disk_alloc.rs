@@ -175,8 +175,10 @@ pub struct DiskAlloc<D: TableDisk, C: Clock> {
 impl<D: TableDisk, C: Clock> DiskAlloc<D, C> {
     /// Write an empty table. DESTROYS any table already there.
     pub fn format(disk: &mut D) -> Result<(), AllocError> {
-        // Wipe copy 0 first, or an old table with a higher generation would win.
-        disk.write_at(0, &[0; HEADER])?;
+        // Wipe all of copy 0 first. An old table with a higher generation would
+        // win, and an old filesystem signature (ext4 sits at 1 KiB) would make
+        // the OS still see, and maybe mount, the old filesystem.
+        disk.write_at(0, &vec![0; SLOT as usize])?;
         disk.write_at(SLOT, &encode(1, &[]))?;
         disk.flush()?;
         Ok(())

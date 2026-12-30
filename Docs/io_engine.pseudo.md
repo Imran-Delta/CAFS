@@ -305,7 +305,7 @@ Shared terms:
 - Output: ok, or (Error, `written`)
 - PURPOSE: `write_at`, but only inside a write slip.
 - PRE: wrapper is open.
-- POST: ok means all of `data` was handed to the OS. On error, exactly `written` leading bytes were handed over and the rest was not touched.
+- POST: ok means all of `data` was handed to the OS. On error, at least `written` leading bytes were handed over; treat the rest of the range as unknown.
 - ERRORS: all of `check`, plus `ReadOnly`, `OutOfRange`, `Io(code)`
 - ASSUME: AS-050, AS-051
 - Steps: as `read_granted`, with `need_write = true` and `inner.write_at`. On any error, return it together with `done`.
