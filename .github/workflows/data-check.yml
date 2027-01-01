@@ -154,11 +154,8 @@ jobs:
         if: steps.detect.outputs.has_rust == 'true'
         continue-on-error: true
         run: |
-          for manifest in $(find Src -name "Cargo.toml"); do
-            dir=$(dirname "$manifest")
-            echo "cargo clippy in $dir"
-            (cd "$dir" && cargo clippy --all-targets -- -D warnings) || exit 1
-          done
+          cd Src
+          cargo clippy --workspace --all-targets -- -D warnings
 
       # --- C# lint/format (dotnet) ---
       - name: Lint C# (/Src)
@@ -210,13 +207,12 @@ jobs:
           echo "Stage 2 passed."
 
   # ============================================================
-  # STAGE 3 — Engine build + test on a real image
-  # Runs only if Stage 2 passed. For now this is scoped to the
-  # I/O Engine specifically (the only buildable component so far);
-  # extend the path list below as Allocator/FUSE-layer land.
+  # STAGE 3 — Build, test, and a run on a real image
+  # Runs only if Stage 2 passed. Tools/cafs-test.sh does the work,
+  # so CI and a local run are the same thing.
   # ============================================================
   stage-3-engine-build-test:
-    name: "Stage 3: Engine Build & Image Test"
+    name: "Stage 3: Build & Image Test"
     needs: stage-2-static-analysis
     runs-on: ubuntu-latest
     steps:
@@ -228,32 +224,26 @@ jobs:
       - name: Install build toolchain
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Build and test the I/O Engine (mkfs -> mount -> check -> remount -> confirm on a real .img)
+      - name: Build, unit tests, then mk/put/ck on an image
         id: engine-test
-        run: |
-          # The workspace lives in Src/.
-          cd Src
-          cargo build --release
-          cargo test --release
+        run: bash Tools/cafs-test.sh
 
       - name: Upload build artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: io-engine-build-${{ github.sha }}
-          path: |
-            Src/FUSE/Linux/x86-64/I-O_Engine/target/release/libcafs_io.rlib
-            Src/FUSE/Linux/x86-64/I-O_Engine/target/release/mkfs_cafs
+          name: cafs-build-${{ github.sha }}
+          path: Src/target/release/cafs
           if-no-files-found: warn
           retention-days: 14
 
       - name: Stage 3 summary
         if: always()
         run: |
-          echo "## Stage 3: Engine Build & Image Test" >> $GITHUB_STEP_SUMMARY
+          echo "## Stage 3: Build & Image Test" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           if [ "${{ steps.engine-test.outcome }}" == "success" ]; then
-            echo "I/O Engine built and \`cargo test\` (mkfs -> mount -> check -> remount -> confirm, plus the corruption/auto-repair path) passed against a real image." >> $GITHUB_STEP_SUMMARY
+            echo "Build, unit tests and mk/put/ck on an image passed." >> $GITHUB_STEP_SUMMARY
           else
-            echo "I/O Engine build or test failed — see logs above." >> $GITHUB_STEP_SUMMARY
+            echo "Build or test failed, see logs above." >> $GITHUB_STEP_SUMMARY
           fi
