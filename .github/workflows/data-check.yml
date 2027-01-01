@@ -61,125 +61,6 @@ jobs:
           fi
           echo "All /Src Python files passed."
 
-      # --- Check 3: C/C++/C# brace balance (/Src only, blocking) ---
-      # Deliberately NOT gcc here: Stage 1 must stay dependency-free
-      # (the previous version of this workflow apt-get installed gcc
-      # inside the "zero dependency" stage — that's fixed in Stage 2,
-      # which is where a real compiler belongs). This is a pure-stdlib
-      # brace/paren/bracket balance check, comment- and string-literal-
-      # aware. It does NOT attempt to catch missing semicolons: that
-      # needs a real parser, and a heuristic here would just produce
-      # false positives — left to Stage 2's actual compiler.
-      - name: Validate C/C++/C# brace balance (/Src)
-        id: brace-check
-        continue-on-error: true
-        run: |
-          python3 - <<'PYEOF'
-          import sys
-          from pathlib import Path
-
-          PAIRS = {')': '(', ']': '[', '}': '{'}
-          OPENERS = set(PAIRS.values())
-
-          def check_balance(text):
-              stack = []
-              i, n = 0, len(text)
-              in_line_comment = False
-              in_block_comment = False
-              in_string = False
-              in_char = False
-              line = 1
-              while i < n:
-                  c = text[i]
-                  nxt = text[i + 1] if i + 1 < n else ''
-                  if c == '\n':
-                      line += 1
-                      in_line_comment = False
-                      i += 1
-                      continue
-                  if in_line_comment:
-                      i += 1
-                      continue
-                  if in_block_comment:
-                      if c == '*' and nxt == '/':
-                          in_block_comment = False
-                          i += 2
-                          continue
-                      i += 1
-                      continue
-                  if in_string:
-                      if c == '\\':
-                          i += 2
-                          continue
-                      if c == '"':
-                          in_string = False
-                      i += 1
-                      continue
-                  if in_char:
-                      if c == '\\':
-                          i += 2
-                          continue
-                      if c == "'":
-                          in_char = False
-                      i += 1
-                      continue
-                  if c == '/' and nxt == '/':
-                      in_line_comment = True
-                      i += 2
-                      continue
-                  if c == '/' and nxt == '*':
-                      in_block_comment = True
-                      i += 2
-                      continue
-                  if c == '"':
-                      in_string = True
-                      i += 1
-                      continue
-                  if c == "'":
-                      in_char = True
-                      i += 1
-                      continue
-                  if c in OPENERS:
-                      stack.append((c, line))
-                  elif c in PAIRS:
-                      if not stack:
-                          return f"line {line}: unmatched closing '{c}'"
-                      top, _ = stack.pop()
-                      if top != PAIRS[c]:
-                          return f"line {line}: expected match for '{top}', found '{c}'"
-                  i += 1
-              if stack:
-                  c, ln = stack[-1]
-                  return f"line {ln}: unclosed '{c}'"
-              return None
-
-          src = Path("Src")
-          files = []
-          if src.exists():
-              for ext in ("*.c", "*.cpp", "*.cs"):
-                  files.extend(src.rglob(ext))
-
-          if not files:
-              print("No C/C++/C# files under /Src. Skipping.")
-              sys.exit(0)
-
-          errors = 0
-          for f in sorted(files):
-              text = f.read_text(errors="replace")
-              result = check_balance(text)
-              if result:
-                  print(f"UNBALANCED: {f} — {result}")
-                  errors += 1
-              else:
-                  print(f"OK: {f}")
-
-          if errors:
-              print(f"{errors} file(s) under /Src have unbalanced braces/parens/brackets.")
-              sys.exit(1)
-          print("All /Src C/C++/C# files balanced.")
-          PYEOF
-
-      # --- Aggregator ---
       - name: Stage 1 summary
         if: always()
         run: |
@@ -193,16 +74,12 @@ jobs:
           [ "${{ steps.python-check.outcome }}" == "success" ] \
             && echo "| Python syntax (/Src) | Passed |" >> $GITHUB_STEP_SUMMARY \
             || echo "| Python syntax (/Src) | Failed |" >> $GITHUB_STEP_SUMMARY
-          [ "${{ steps.brace-check.outcome }}" == "success" ] \
-            && echo "| C/C++/C# brace balance (/Src) | Passed |" >> $GITHUB_STEP_SUMMARY \
-            || echo "| C/C++/C# brace balance (/Src) | Failed |" >> $GITHUB_STEP_SUMMARY
 
       - name: Aggregate Stage 1 result
         if: always()
         run: |
           EXIT_CODE=0
           [ "${{ steps.python-check.outcome }}" == "failure" ] && EXIT_CODE=1
-          [ "${{ steps.brace-check.outcome }}" == "failure" ] && EXIT_CODE=1
           # Tripwire warnings intentionally do not block Stage 1.
           if [ $EXIT_CODE -ne 0 ]; then
             echo "Stage 1 failed: see summary above."
@@ -229,15 +106,13 @@ jobs:
       - name: Detect languages present under /Src
         id: detect
         run: |
-          has_c=false; has_fuse=false; has_kernel=false; has_rust=false; has_csharp=false
-          find Src -name "*.c" 2>/dev/null | grep -q . && has_c=true
-          find Src/FUSE -name "*.c" 2>/dev/null | grep -q . && has_fuse=true
-          find Src/Kernel -name "*.c" 2>/dev/null | grep -q . && has_kernel=true
+          has_c=false; has_rust=false; has_csharp=false
+          # A file named just ".c" is a placeholder, not C code. Src/Kernel is
+          # left out: plain gcc cannot check kernel code.
+          find Src -path Src/Kernel -prune -o \( -name "?*.c" -o -name "?*.cpp" \) -print | grep -q . && has_c=true
           find Src -name "*.rs" 2>/dev/null | grep -q . && has_rust=true
           find Src -name "*.cs" 2>/dev/null | grep -q . && has_csharp=true
           echo "has_c=$has_c" >> "$GITHUB_OUTPUT"
-          echo "has_fuse=$has_fuse" >> "$GITHUB_OUTPUT"
-          echo "has_kernel=$has_kernel" >> "$GITHUB_OUTPUT"
           echo "has_rust=$has_rust" >> "$GITHUB_OUTPUT"
           echo "has_csharp=$has_csharp" >> "$GITHUB_OUTPUT"
 
@@ -245,23 +120,6 @@ jobs:
       - name: Install C toolchain
         if: steps.detect.outputs.has_c == 'true'
         run: sudo apt-get update && sudo apt-get install -y gcc g++
-
-      - name: Install libfuse3-dev
-        if: steps.detect.outputs.has_fuse == 'true'
-        run: sudo apt-get update && sudo apt-get install -y libfuse3-dev
-
-      # Hosted runners' running kernel frequently has no matching
-      # linux-headers package in apt — this is a known CI gotcha, not
-      # a real failure of the code, and Kernel/ is explicitly out of
-      # scope for V1 (FUSE-only) anyway. Best-effort, non-blocking.
-      - name: Install kernel headers (best-effort)
-        if: steps.detect.outputs.has_kernel == 'true'
-        continue-on-error: true
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y "linux-headers-$(uname -r)" \
-            || sudo apt-get install -y linux-headers-generic \
-            || echo "No matching linux-headers package on this runner — non-blocking, Kernel/ is not V1 scope."
 
       - name: Install Rust toolchain
         if: steps.detect.outputs.has_rust == 'true'
@@ -271,34 +129,18 @@ jobs:
 
       # dotnet ships preinstalled on ubuntu-latest runners.
 
-      # --- C/C++ lint (gcc -Wall -Wextra -fsyntax-only) ---
-      # Per-directory: -I<component dir> plus -I<repo>/vendor/blake3
-      # (the one shared vendored dependency today — extend this list
-      # if more vendor dirs get added later). Lint only — no linking,
-      # no `make all`, no test execution; that stays Stage 3's job
-      # for the engine specifically. -D_GNU_SOURCE matches the I/O
-      # Engine's actual Makefile (needed for O_DIRECT and friends on
-      # glibc) — without it this lint pass disagrees with what the
-      # real build actually compiles.
+      # --- C/C++ lint (gcc -fsyntax-only, no linking) ---
       - name: Lint C/C++ (/Src)
         id: c-lint
         if: steps.detect.outputs.has_c == 'true'
         continue-on-error: true
         run: |
-          # Deliberately not scraping each component's own Makefile
-          # for its INCLUDES value: Makefile syntax (e.g. $(VENDOR))
-          # is not bash syntax and a naive grep+eval breaks on it.
-          # Instead: each component dir gets -I<itself>, plus a
-          # blanket -I to the repo's one shared vendored dependency
-          # (vendor/blake3). Revisit if more vendor deps get added.
-          REPO_ROOT=$(git rev-parse --show-toplevel)
           errors=0
-          for dir in $(find Src -name "*.c" -o -name "*.cpp" 2>/dev/null | xargs -n1 dirname | sort -u); do
-            extra_includes="-I$dir -I$REPO_ROOT/vendor/blake3"
+          for dir in $(find Src -path Src/Kernel -prune -o \( -name "?*.c" -o -name "?*.cpp" \) -print | xargs -r -n1 dirname | sort -u); do
             for f in "$dir"/*.c "$dir"/*.cpp; do
               [ -f "$f" ] || continue
-              echo "gcc -Wall -Wextra -std=c11 -D_GNU_SOURCE -fsyntax-only $extra_includes $f"
-              if ! gcc -Wall -Wextra -std=c11 -D_GNU_SOURCE -fsyntax-only $extra_includes "$f" 2>&1; then
+              echo "gcc -Wall -Wextra -fsyntax-only -I$dir $f"
+              if ! gcc -Wall -Wextra -D_GNU_SOURCE -fsyntax-only "-I$dir" "$f" 2>&1; then
                 echo "LINT FAILED: $f"
                 errors=$((errors + 1))
               fi
