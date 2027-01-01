@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// SPDX-FileCopyrightText: 2026 Sen
+// SPDX-FileCopyrightText: 2026-2027 Imran Bin Gifary
 
 //! [PROPOSAL] Tests. Each starts with its goal (from the pseudo code).
 
@@ -192,5 +192,25 @@ fn parallel_writers_on_separate_ranges() {
     for (i, part) in got.chunks(4096).enumerate() {
         assert_eq!(part, [i as u8 + 1; 4096]);
     }
+    std::fs::remove_file(path).unwrap();
+}
+
+/// Goal: a second exclusive open of an image file is refused until the first
+/// closes; opens without the claim still work.
+#[test]
+fn exclusive_locks_an_image_file() {
+    let path = std::env::temp_dir().join(format!("ioe_lock_{}", std::process::id()));
+    std::fs::write(&path, [0; 10]).unwrap();
+    let first = Engine::open(&path, false, true, 0).unwrap();
+    assert_eq!(Engine::open(&path, false, true, 0).err(), Some(Error::Busy));
+    Engine::open(&path, false, false, 0)
+        .unwrap()
+        .close()
+        .unwrap();
+    first.close().unwrap();
+    Engine::open(&path, false, true, 0)
+        .unwrap()
+        .close()
+        .unwrap();
     std::fs::remove_file(path).unwrap();
 }

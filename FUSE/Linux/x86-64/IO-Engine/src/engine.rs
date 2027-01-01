@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// SPDX-FileCopyrightText: 2026 Sen
+// SPDX-FileCopyrightText: 2026-2027 Imran Bin Gifary
 
 //! Part 1, the bare engine: read, write, flush and compare-I/O by byte offset.
 //! No allocator, no slips, no locks, no O_DIRECT. Reads, writes and flushes
@@ -59,9 +59,11 @@ pub struct Engine<D: Device> {
 }
 
 impl Engine<FileDevice> {
-    /// Open a block device or image file. `exclusive` claims a block device
-    /// (`O_EXCL`) until close; the allocator always holds that claim, workers
-    /// open without it. QUESTION Q4: an image file has no `O_EXCL` claim.
+    /// Open a block device or image file. `exclusive` claims it until close:
+    /// a block device with `O_EXCL`, an image file with a `flock`. The
+    /// allocator always holds that claim, workers open without it.
+    /// [PROPOSAL] REVISIT: the image lock is agreed "for now"; needs more
+    /// justification. It is advisory: it stops only others who ask for it.
     pub fn open(
         path: &Path,
         read_only: bool,
@@ -102,6 +104,17 @@ impl Engine<FileDevice> {
             };
             (u128::from(size), sectors)
         } else if meta.is_file() {
+            // `O_EXCL` does nothing on a plain file. The lock ends when the
+            // file is closed. (`std`'s own lock is not used: older toolchains
+            // lack it on Android.)
+            // SAFETY: `fd` is open.
+            if exclusive && unsafe { libc::flock(fd, libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+                let e = io::Error::last_os_error();
+                return Err(match e.raw_os_error() {
+                    Some(libc::EWOULDBLOCK) => Error::Busy,
+                    _ => os(e),
+                });
+            }
             // A plain file has no sectors: report 4096 (AS default).
             (u128::from(meta.len()), (4096, 4096))
         } else {

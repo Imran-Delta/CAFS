@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# SPDX-FileCopyrightText: 2026-2027 Imran Bin Gifary
+
+[package]
+name = "cafs_alloc"
+version = "0.1.0"
+edition = "2021"
+license = "BSD-3-Clause"
+description = "CAFS allocator. Not written yet; allocator_stub is the stand-in."
+
+[dependencies]

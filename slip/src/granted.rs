@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// SPDX-FileCopyrightText: 2026 Sen
+// SPDX-FileCopyrightText: 2026-2027 Imran Bin Gifary
 
 //! Part 2a, the grant wrapper: every read or write needs a live slip.
 //! It never calls the allocator (AS-045, AS-048). Method (a): no early revoke.

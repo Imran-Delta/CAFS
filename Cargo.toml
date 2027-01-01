@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: BSD-3-Clause
-# SPDX-FileCopyrightText: 2026 Sen
+# SPDX-FileCopyrightText: 2026-2027 Imran Bin Gifary
 
 # One place to build from: `cd Src`, then `cargo build` / `cargo test`.
 # The kernel side stays out (separate binary, separate licence).
 [workspace]
-members = ["allocator_stub", "slip", "FUSE/Linux/x86-64/IO-Engine", "FUSE/Linux/x86-64/Mount"]
-default-members = [".", "allocator_stub", "slip", "FUSE/Linux/x86-64/IO-Engine", "FUSE/Linux/x86-64/Mount"]
+members = ["Alloc", "allocator_stub", "slip", "FUSE/Linux/x86-64/IO-Engine", "FUSE/Linux/x86-64/Mount"]
+default-members = [".", "Alloc", "allocator_stub", "slip", "FUSE/Linux/x86-64/IO-Engine", "FUSE/Linux/x86-64/Mount"]
 exclude = ["Shared"]
 resolver = "2"
 

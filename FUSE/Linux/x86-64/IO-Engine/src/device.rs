@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// SPDX-FileCopyrightText: 2026 Sen
+// SPDX-FileCopyrightText: 2026-2027 Imran Bin Gifary
 
 //! The only place that talks to the OS. [PROPOSAL] A trait, so tests can put a
 //! RAM device with faults under the same engine code.
