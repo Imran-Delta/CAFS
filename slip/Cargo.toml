@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# SPDX-FileCopyrightText: 2026 Sen
+
+[package]
+name = "cafs_slip"
+version = "0.1.0"
+edition = "2021"
+license = "BSD-3-Clause"
+description = "[STAND-IN] Slip type, clock and the slip-checking wrapper."
+
+[dependencies]
+io_engine = { path = "../FUSE/Linux/x86-64/IO-Engine" }
+
+[dev-dependencies]
+libc = "0.2"  # EIO in the fault tests

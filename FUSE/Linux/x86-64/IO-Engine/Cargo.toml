@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# SPDX-FileCopyrightText: 2026 Sen
+
+[package]
+name = "io_engine"
+version = "0.1.0"
+edition = "2021"
+license = "BSD-3-Clause"
+description = "CAFS I/O Engine: read, write, flush and compare-I/O (Linux)."
+
+[dependencies]
+libc = "0.2"  # O_EXCL, ioctl and close: std does not offer them
