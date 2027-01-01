@@ -1,0 +1,50 @@
+# Build artifacts
+*.o
+*.so
+*.a
+*.exe
+*.dll
+*.dylib
+fs
+*.exe
+*.img
+
+# Backup files
+*~
+*.swp
+*.swo
+*.bak
+*.orig
+*.rej
+
+# Logs
+*.log
+*.trace
+
+# Temporary files
+/tmp/
+*.tmp
+*.img
+*.mount
+.cache/
+
+# Pseudo-temporary files
+*.patch
+*.diff
+.venv/
+
+# IDE
+.vscode/
+.idea/
+*.iml
+*.kate-swp
+*.user
+
+# Dependencies
+/usr/
+/local/
+
+# Test files
+/test_*
+/test/
+target/
