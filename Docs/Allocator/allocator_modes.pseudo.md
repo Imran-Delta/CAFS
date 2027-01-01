@@ -1,6 +1,6 @@
 <!--
 SPDX-License-Identifier: BSD-3-Clause
-SPDX-FileCopyrightText: 2026 Sen
+SPDX-FileCopyrightText: 2026-2027 Imran Bin Gifary
 -->
 
 # Allocator: concurrency models and placement, draft v1 (Claude's draft, for Sen to modify)
