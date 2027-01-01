@@ -127,7 +127,7 @@
     </div>
 
     <div class="actions">
-      <a class="button primary" href="docs/">Read the project documentation</a>
+      <a class="button primary" href="https://github.com/Imran-Delta/CAFS/tree/main/Docs">Read the project documentation</a>
       <a class="button" href="https://github.com/Imran-Delta/CAFS">View the source on GitHub</a>
       <a class="button" href="https://github.com/Imran-Delta/CAFS/blob/main/README.md">README</a>
     </div>
@@ -135,11 +135,11 @@
     <section class="grid" aria-label="Project status">
       <article class="card">
         <h2>What works today</h2>
-        <p>The Rust I/O Engine proof of concept builds and passes tests. It provides anchor mount lifecycle and generic block reads and writes. The <code>mkfs_cafs</code> format tool and shared SMART telemetry processor are also present.</p>
+        <p>The Rust I/O Engine builds and passes tests. A stand-in allocator and a small FUSE mount (<code>cp</code> and <code>mv</code>) exist to test it.</p>
       </article>
       <article class="card">
         <h2>What’s planned</h2>
-        <p>The allocator, FUSE request layer, deduplication table, and write-ahead log are not implemented yet. The kernel driver is currently a placeholder.</p>
+        <p>The real allocator, mkfs, fsck, the full FUSE layer, deduplication and the write-ahead log are not implemented yet. The kernel driver is a placeholder.</p>
       </article>
       <article class="card">
         <h2>Configurable by design</h2>
@@ -148,14 +148,12 @@
     </section>
 
     <section class="card">
-      <h2>Build the I/O Engine</h2>
-      <p>The only buildable component is the Linux x86-64 I/O Engine. From the repository root:</p>
-      <pre><code>cd Src/FUSE/Linux/x86-64/I-O_Engine
-cargo build
-cargo test</code></pre>
+      <h2>Build and test</h2>
+      <p>On Linux, from the repository root, one command builds and runs every test on a scratch image:</p>
+      <pre><code>bash Tools/cafs-test.sh</code></pre>
     </section>
 
-    <p>For the current design notes, format specification, build plan, and open items, head to the <a href="docs/">mdBook documentation</a>.</p>
+    <p>For design notes, the format specification, the build plan and open items, see the <a href="https://github.com/Imran-Delta/CAFS/tree/main/Docs">Docs folder</a>.</p>
     <footer>CAFS is a proof of concept, not production-ready software. See the repository for license details and third-party notices.</footer>
   </main>
 </body>

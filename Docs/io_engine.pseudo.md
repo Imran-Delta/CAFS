@@ -42,7 +42,7 @@ Shared terms:
 - Steps:
   1. OS open the path, read-only or read-write. If `exclusive`, claim the device in the same call (Linux block device: `O_EXCL`; Windows deferred).
      - `# why:` the mode is fixed for the life of the engine; no reopen (see `tried.md`).
-     - `# why:` the claim stops a second CAFS mount, or `mkfs`, on a device in use. The allocator always holds the claim. Workers open with `exclusive` false and are not blocked by it (probes B3 and B4, real partition).
+     - `# why:` the claim stops a second CAFS mount, or `mkfs`, on a device in use. An image file has no `O_EXCL`, so it takes an advisory `flock` instead (agreed "for now", to be justified later). The allocator always holds the claim. Workers open with `exclusive` false and are not blocked by it (probes B3 and B4, real partition).
      - `# QUESTION: Q4` a plain image file has no `O_EXCL`. Claim it with an advisory lock (`flock`) instead? Probes P5 and P6.
   2. If the OS says no file, return `NotFound`; if denied, `Permission`; if `exclusive` and the claim is refused, `Busy`.
   3. Ask the OS for the size in bytes (file: `fstat`; block device: `ioctl`). If it cannot be found, close and return `SizeUnknown`.

@@ -194,3 +194,23 @@ fn parallel_writers_on_separate_ranges() {
     }
     std::fs::remove_file(path).unwrap();
 }
+
+/// Goal: a second exclusive open of an image file is refused until the first
+/// closes; opens without the claim still work.
+#[test]
+fn exclusive_locks_an_image_file() {
+    let path = std::env::temp_dir().join(format!("ioe_lock_{}", std::process::id()));
+    std::fs::write(&path, [0; 10]).unwrap();
+    let first = Engine::open(&path, false, true, 0).unwrap();
+    assert_eq!(Engine::open(&path, false, true, 0).err(), Some(Error::Busy));
+    Engine::open(&path, false, false, 0)
+        .unwrap()
+        .close()
+        .unwrap();
+    first.close().unwrap();
+    Engine::open(&path, false, true, 0)
+        .unwrap()
+        .close()
+        .unwrap();
+    std::fs::remove_file(path).unwrap();
+}

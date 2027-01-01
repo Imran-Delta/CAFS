@@ -8,6 +8,7 @@
 fs
 *.exe
 *.img
+*Cargo.lock
 
 # Backup files
 *~
@@ -32,6 +33,7 @@ fs
 *.patch
 *.diff
 .venv/
+Branches/
 
 # IDE
 .vscode/
