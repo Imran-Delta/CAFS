@@ -150,7 +150,7 @@ skip() { SKIPPED=$((SKIPPED + 1)); printf '  %-22s%s\n' "$1" "${Y}skip${Z}  $2";
 BIN=${CARGO_TARGET_DIR:-$SRC/target}/release/cafs
 mk() { WROTE=1; "$BIN" mk "$TARGET" --yes; }
 mount_up() {
-  "$BIN" mount "$TARGET" "$MNT" >"$MLOG" 2>&1 &
+  sudo "$BIN" mount "$TARGET" "$MNT" >"$MLOG" 2>&1 &
   MPID=$!
   local i
   for ((i = 0; i < 100; i++)); do
