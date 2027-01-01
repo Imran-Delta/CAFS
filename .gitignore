@@ -8,6 +8,7 @@
 fs
 *.exe
 *.img
+*Cargo.lock
 
 # Backup files
 *~
