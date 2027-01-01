@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-3-Clause
-# SPDX-FileCopyrightText: 2026-2027 Sen
+# SPDX-FileCopyrightText: 2026-2027 Imran Bin Gifary
 # Replaces "Sen" in copyright notices. Run on `stage`, before the PR to main.
 # The name comes from $HOLDER; if that is unset, the script asks.
 set -euo pipefail
