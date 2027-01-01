@@ -6,7 +6,7 @@
 //! API surface (`pub(crate)` throughout).
 //!
 //! SPDX-License-Identifier: BSD-3-Clause
-//! Copyright (c) 2026, Imran Bin Gifary (System Delta)
+//! Copyright (c) 2026-2027, Sen
 
 /// A raw byte offset from the start of the device. Distinct from
 /// [`AnchorSlot`] specifically to make the bug ADR-010 documents in

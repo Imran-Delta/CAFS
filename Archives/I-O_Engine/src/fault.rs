@@ -13,7 +13,7 @@
 //! counters, the op log and crash images.
 //!
 //! SPDX-License-Identifier: BSD-3-Clause
-//! Copyright (c) 2026, Imran Bin Gifary (System Delta)
+//! Copyright (c) 2026-2027, Sen
 
 use std::sync::{Arc, Mutex};
 

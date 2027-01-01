@@ -8,7 +8,7 @@
 //! it corrects 1 bit and detects 2 per 8-byte word, one check byte per word.
 //!
 //! SPDX-License-Identifier: BSD-3-Clause
-//! Copyright (c) 2026, Imran Bin Gifary (System Delta)
+//! Copyright (c) 2026-2027, Sen
 #![allow(clippy::needless_range_loop)]
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

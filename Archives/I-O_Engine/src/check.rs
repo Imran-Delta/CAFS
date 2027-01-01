@@ -12,7 +12,7 @@
 //! table are neither checked nor repaired (ADR-007).
 //!
 //! SPDX-License-Identifier: BSD-3-Clause
-//! Copyright (c) 2026, Imran Bin Gifary (System Delta)
+//! Copyright (c) 2026-2027, Sen
 
 use crate::anchor::{build_ptr_block, Side, SlotReport};
 use crate::block_io::{read_raw, write_raw};

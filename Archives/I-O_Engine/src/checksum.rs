@@ -5,7 +5,7 @@
 //! software-only for simplicity (see ADR-011).
 //!
 //! SPDX-License-Identifier: BSD-3-Clause
-//! Copyright (c) 2026, Imran Bin Gifary (System Delta)
+//! Copyright (c) 2026-2027, Sen
 
 /// CRC32C (Castagnoli). Pointer-block checksums, fs.info §3.3 ID 1
 /// (the default).

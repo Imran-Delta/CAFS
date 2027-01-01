@@ -10,7 +10,7 @@
 //! reads/writes without reading or trusting any anchor.
 //!
 //! SPDX-License-Identifier: BSD-3-Clause
-//! Copyright (c) 2026, Imran Bin Gifary (System Delta)
+//! Copyright (c) 2026-2027, Sen
 
 pub mod anchor;
 mod checksum;

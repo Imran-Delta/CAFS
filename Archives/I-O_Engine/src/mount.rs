@@ -10,7 +10,7 @@
 //! `MountMode::Bypass` opens the device and stops there.
 //!
 //! SPDX-License-Identifier: BSD-3-Clause
-//! Copyright (c) 2026, Imran Bin Gifary (System Delta)
+//! Copyright (c) 2026-2027, Sen
 
 use crate::anchor::{verify_ptr_block, PtrAlgo, PtrBlock, SlotReport};
 use crate::block_io::read_raw;

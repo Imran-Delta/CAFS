@@ -11,7 +11,7 @@
 //! (reserved space in §11.1) until the decision is revisited.
 //!
 //! SPDX-License-Identifier: BSD-3-Clause
-//! Copyright (c) 2026, Imran Bin Gifary (System Delta)
+//! Copyright (c) 2026-2027, Sen
 
 use std::time::{SystemTime, UNIX_EPOCH};
 

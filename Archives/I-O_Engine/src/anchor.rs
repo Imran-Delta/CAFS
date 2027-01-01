@@ -1,7 +1,7 @@
 //! Anchor pointer-block parsing and verification.
 //!
 //! SPDX-License-Identifier: BSD-3-Clause
-//! Copyright (c) 2026, Imran Bin Gifary (System Delta)
+//! Copyright (c) 2026-2027, Sen
 
 use crate::checksum;
 use crate::error::{CafsError, CafsResult};

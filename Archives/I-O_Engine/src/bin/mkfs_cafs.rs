@@ -4,7 +4,7 @@
 //! that file's history for the original layout diagram.
 //!
 //! SPDX-License-Identifier: BSD-3-Clause
-//! Copyright (c) 2026, Imran Bin Gifary (System Delta)
+//! Copyright (c) 2026-2027, Sen
 
 use std::os::unix::fs::{FileExt, OpenOptionsExt};
 use cafs_io::anchor::{build_ptr_block, PtrAlgo};

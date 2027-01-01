@@ -4,7 +4,7 @@
 //! behavior, not a new/looser spec.
 //!
 //! SPDX-License-Identifier: BSD-3-Clause
-//! Copyright (c) 2026, Imran Bin Gifary (System Delta)
+//! Copyright (c) 2026-2027, Sen
 
 use std::process::Command;
 

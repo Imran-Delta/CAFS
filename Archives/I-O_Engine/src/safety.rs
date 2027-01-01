@@ -13,7 +13,7 @@
 //! Linux only (sysfs, procfs).
 //!
 //! SPDX-License-Identifier: BSD-3-Clause
-//! Copyright (c) 2026, Imran Bin Gifary (System Delta)
+//! Copyright (c) 2026-2027, Sen
 
 use std::fs;
 use std::io::Read;
