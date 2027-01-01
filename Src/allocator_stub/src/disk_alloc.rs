@@ -20,8 +20,8 @@
 //! loads.
 //!
 //! [STAND-IN] Limits: the whole table is rewritten on every change; a file is
-//! one continuous range; a stored file cannot be modified (remove it first);
-//! a read slip that is never released blocks `remove` until restart.
+//! one continuous range; a stored file is never modified in place, only
+//! replaced. A removed file keeps its space while a read slip is out.
 
 use std::io;
 
@@ -37,9 +37,11 @@ pub const SLOT: u128 = 4 << 20;
 /// Where file data starts.
 pub const DATA_START: u128 = 2 * SLOT;
 
-const MAGIC: &[u8; 8] = b"CAFSTAB1";
+const MAGIC: &[u8; 8] = b"CAFSTAB2";
 const HEADER: usize = 32; // magic, generation, count, checksum
-const ENTRY: usize = 56; // file_id, first_lba, last_lba, len
+/// Longest file name, in bytes.
+pub const NAME_MAX: usize = 255;
+const ENTRY: usize = 56 + 1 + NAME_MAX; // file_id, first_lba, last_lba, len, name
 const MAX_ENTRIES: usize = (SLOT as usize - HEADER) / ENTRY;
 
 /// [STAND-IN] What the table needs from a disk. The I/O Engine takes this
@@ -71,12 +73,14 @@ impl TableDisk for std::fs::File {
 /// [PROPOSAL] `len` is the real size in bytes, since the last block may be
 /// only partly used.
 /// QUESTION: `file_id` is u64 to match `Slip`; CAFS UUIDs are 128-bit.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
     pub file_id: u64,
     pub first_lba: u128,
     pub last_lba: u128,
     pub len: u128,
+    /// 1 to `NAME_MAX` bytes. One flat folder for now.
+    pub name: Vec<u8>,
 }
 
 impl Entry {
@@ -100,11 +104,12 @@ pub enum AllocError {
     TooSmall,
     Exists,
     NotFound,
-    /// The file has a live slip.
+    /// The file already has a writer.
     Busy,
+    BadName,
     NotWritable,
     Expired,
-    /// `len` is 0 or larger than the slip.
+    /// `len` is larger than the slip.
     BadLength,
     TableFull,
     /// A table write failed, so what is on disk is unknown. Load again.
@@ -142,7 +147,7 @@ fn free_runs(table: &[Entry], end: u128) -> Result<Vec<Extent>, AllocError> {
             return Err(AllocError::BadTable);
         }
         let x = e.extent();
-        if x.start < at || e.len == 0 || e.len > x.len {
+        if x.start < at || e.len > x.len || e.name.is_empty() {
             return Err(AllocError::BadTable);
         }
         if x.start > at {
@@ -170,6 +175,9 @@ pub struct DiskAlloc<D: TableDisk, C: Clock> {
     table: Vec<Entry>,
     generation: u64,
     broken: bool,
+    /// Space of removed files that a reader still holds. Not in the table, so
+    /// a restart frees it too.
+    orphans: Vec<(u64, Extent)>,
 }
 
 impl<D: TableDisk, C: Clock> DiskAlloc<D, C> {
@@ -238,6 +246,7 @@ impl<D: TableDisk, C: Clock> DiskAlloc<D, C> {
             table,
             generation,
             broken: false,
+            orphans: Vec::new(),
         })
     }
 
@@ -259,9 +268,26 @@ impl<D: TableDisk, C: Clock> DiskAlloc<D, C> {
         Ok(self.stub.allocate(file_id, rounded, true)?)
     }
 
-    /// Put the file in the table and end the write slip.
+    /// A write slip for the largest free run, for a file whose size is not yet
+    /// known. `commit` gives the unused tail back.
+    pub fn allocate_largest(&mut self, file_id: u64) -> Result<Slip, AllocError> {
+        let most = self
+            .stub
+            .free_runs()
+            .iter()
+            .map(|r| r.len)
+            .max()
+            .unwrap_or(0);
+        if most == 0 {
+            return Err(StubError::NoSpace.into());
+        }
+        self.allocate(file_id, most)
+    }
+
+    /// Put the file in the table under `name` and end the write slip. A file
+    /// already called `name` is replaced by the same table write.
     /// PRE: the caller has written the data and verified it.
-    pub fn commit(&mut self, slip: &Slip, len: u128) -> Result<(), AllocError> {
+    pub fn commit(&mut self, slip: &Slip, len: u128, name: &[u8]) -> Result<(), AllocError> {
         self.usable()?;
         let own = self.stub.live_slip(slip)?.clone();
         if !own.writes {
@@ -270,60 +296,130 @@ impl<D: TableDisk, C: Clock> DiskAlloc<D, C> {
         if self.stub.expired(&own) {
             return Err(AllocError::Expired);
         }
-        if len == 0 || len > own.extent.len {
+        if len > own.extent.len {
             return Err(AllocError::BadLength);
         }
-        let mut next = self.table.clone();
+        check_name(name)?;
+        // An empty file still owns one block, so every row has a range.
+        let keep = len.div_ceil(BLOCK).max(1) * BLOCK;
+        let old = self.find_name(name).cloned();
+        let mut next: Vec<Entry> = self
+            .table
+            .iter()
+            .filter(|e| e.name != name)
+            .cloned()
+            .collect();
         next.push(Entry {
             file_id: own.file_id,
             first_lba: own.extent.start / BLOCK,
-            last_lba: (own.extent.start + own.extent.len) / BLOCK - 1,
+            last_lba: (own.extent.start + keep) / BLOCK - 1,
             len,
+            name: name.to_vec(),
         });
         // Data must be on the device BEFORE a row points at it, or a crash
         // can leave a file full of garbage.
         self.disk.flush()?;
         self.store(next)?;
         self.stub.end_slip(&own)?;
+        if own.extent.len > keep {
+            self.stub.free(Extent {
+                start: own.extent.start + keep,
+                len: own.extent.len - keep,
+            });
+        }
+        if let Some(e) = old {
+            self.retire(&e);
+        }
+        Ok(())
+    }
+
+    /// Rename in ONE table write, so it happens fully or not at all.
+    pub fn rename(&mut self, file_id: u64, to: &[u8], replace: bool) -> Result<(), AllocError> {
+        self.usable()?;
+        check_name(to)?;
+        self.find(file_id).ok_or(AllocError::NotFound)?;
+        let old = self.find_name(to).filter(|e| e.file_id != file_id).cloned();
+        if old.is_some() && !replace {
+            return Err(AllocError::Exists);
+        }
+        let gone = old.as_ref().map(|e| e.file_id);
+        let mut next: Vec<Entry> = self
+            .table
+            .iter()
+            .filter(|e| Some(e.file_id) != gone)
+            .cloned()
+            .collect();
+        for e in next.iter_mut().filter(|e| e.file_id == file_id) {
+            e.name = to.to_vec();
+        }
+        self.store(next)?;
+        if let Some(e) = old {
+            self.retire(&e);
+        }
         Ok(())
     }
 
     /// A read slip for a stored file, and the file's length in bytes.
     pub fn open_read(&mut self, file_id: u64) -> Result<(Slip, u128), AllocError> {
         self.usable()?;
-        let e = *self.find(file_id).ok_or(AllocError::NotFound)?;
-        Ok((self.stub.grant_existing(file_id, e.extent(), false), e.len))
+        let e = self.find(file_id).ok_or(AllocError::NotFound)?;
+        let (extent, len) = (e.extent(), e.len);
+        Ok((self.stub.grant_existing(file_id, extent, false), len))
     }
 
     /// End a slip. A write slip that was never committed frees its space.
     pub fn release(&mut self, slip: &Slip) -> Result<(), AllocError> {
         let own = self.stub.end_slip(slip)?;
-        if self.find(own.file_id).is_none() {
+        if let Some(i) = self.orphans.iter().position(|(id, _)| *id == own.file_id) {
+            if !self.stub.has_live(own.file_id) {
+                let (_, extent) = self.orphans.remove(i);
+                self.stub.free(extent);
+            }
+        } else if self.find(own.file_id).is_none() {
             self.stub.free(own.extent);
         }
         Ok(())
     }
 
-    /// Delete a file: take its row out, then free its space.
+    /// Delete a file: take its row out, then free its space (later, if a
+    /// reader still holds it).
     pub fn remove(&mut self, file_id: u64) -> Result<(), AllocError> {
         self.usable()?;
-        let e = *self.find(file_id).ok_or(AllocError::NotFound)?;
-        if self.stub.has_live(file_id) {
-            return Err(AllocError::Busy);
-        }
+        let e = self.find(file_id).ok_or(AllocError::NotFound)?.clone();
         let next = self
             .table
             .iter()
-            .copied()
             .filter(|r| r.file_id != file_id)
+            .cloned()
             .collect();
         self.store(next)?;
-        self.stub.free(e.extent());
+        self.retire(&e);
         Ok(())
+    }
+
+    /// Free a range whose row is gone, unless a slip is still out on it.
+    fn retire(&mut self, e: &Entry) {
+        if self.stub.has_live(e.file_id) {
+            self.orphans.push((e.file_id, e.extent()));
+        } else {
+            self.stub.free(e.extent());
+        }
     }
 
     pub fn find(&self, file_id: u64) -> Option<&Entry> {
         self.table.iter().find(|e| e.file_id == file_id)
+    }
+
+    pub fn find_name(&self, name: &[u8]) -> Option<&Entry> {
+        self.table.iter().find(|e| e.name == name)
+    }
+
+    pub fn files(&self) -> &[Entry] {
+        &self.table
+    }
+
+    pub fn free_bytes(&self) -> u128 {
+        self.stub.free_runs().iter().map(|r| r.len).sum()
     }
 
     /// The disk, for the caller's data I/O until the engine replaces it.
@@ -364,6 +460,14 @@ impl<D: TableDisk, C: Clock> DiskAlloc<D, C> {
     }
 }
 
+fn check_name(name: &[u8]) -> Result<(), AllocError> {
+    if name.is_empty() || name.len() > NAME_MAX || name.contains(&b'/') || name.contains(&0) {
+        Err(AllocError::BadName)
+    } else {
+        Ok(())
+    }
+}
+
 /// [PROPOSAL] FNV-1a: catches torn or damaged tables, not attackers.
 fn checksum(generation: u64, body: &[u8]) -> u64 {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
@@ -381,6 +485,9 @@ fn encode(generation: u64, table: &[Entry]) -> Vec<u8> {
         body.extend_from_slice(&e.first_lba.to_le_bytes());
         body.extend_from_slice(&e.last_lba.to_le_bytes());
         body.extend_from_slice(&e.len.to_le_bytes());
+        body.push(e.name.len() as u8); // `check_name` keeps it <= 255
+        body.extend_from_slice(&e.name);
+        body.resize(body.len() + NAME_MAX - e.name.len(), 0);
     }
     let mut out = MAGIC.to_vec();
     out.extend_from_slice(&generation.to_le_bytes());
@@ -409,7 +516,9 @@ fn decode<D: TableDisk>(disk: &mut D, at: u128) -> io::Result<Option<(u64, Vec<E
         return Ok(None);
     }
     let table = body
-        .chunks_exact(ENTRY)
+        .as_chunks::<ENTRY>()
+        .0
+        .iter()
         .map(|r| {
             let wide = |i: usize| u128::from_le_bytes(r[i..i + 16].try_into().unwrap());
             Entry {
@@ -417,6 +526,7 @@ fn decode<D: TableDisk>(disk: &mut D, at: u128) -> io::Result<Option<(u64, Vec<E
                 first_lba: wide(8),
                 last_lba: wide(24),
                 len: wide(40),
+                name: r[57..57 + usize::from(r[56])].to_vec(),
             }
         })
         .collect();
@@ -468,7 +578,7 @@ mod tests {
     }
     fn put(a: &mut DiskAlloc<Ram, FakeClock>, id: u64, len: u128) -> Extent {
         let s = a.allocate(id, len).unwrap();
-        a.commit(&s, len).unwrap();
+        a.commit(&s, len, format!("f{id}").as_bytes()).unwrap();
         s.extent
     }
 
@@ -480,7 +590,7 @@ mod tests {
         let mut back = [0; 5];
         a.disk().read_at(s.extent.start, &mut back).unwrap(); // verify
         assert_eq!(&back, b"hello");
-        a.commit(&s, 5).unwrap();
+        a.commit(&s, 5, b"a").unwrap();
         let mut a = load(a.into_disk());
         let (r, len) = a.open_read(7).unwrap();
         assert_eq!((r.extent, len, r.writes), (s.extent, 5, false));
@@ -501,7 +611,7 @@ mod tests {
         put(&mut a, 1, 10);
         let s = a.allocate(2, 10).unwrap();
         a.disk().tear = true;
-        assert!(matches!(a.commit(&s, 10), Err(AllocError::Io(_))));
+        assert!(matches!(a.commit(&s, 10, b"b"), Err(AllocError::Io(_))));
         assert!(matches!(a.allocate(3, 10), Err(AllocError::Broken)));
         let mut d = a.into_disk();
         d.tear = false;
@@ -510,19 +620,37 @@ mod tests {
     }
 
     #[test]
-    fn remove_frees_space_but_not_under_a_reader() {
+    fn remove_frees_space_only_after_the_last_reader() {
         let mut a = fresh();
         let first = put(&mut a, 1, 10);
-        put(&mut a, 2, 10);
         let (r, _) = a.open_read(1).unwrap();
-        assert!(matches!(a.remove(1), Err(AllocError::Busy)));
-        a.release(&r).unwrap();
+        let free = a.free_bytes();
         a.remove(1).unwrap();
-        let mut a = load(a.into_disk());
-        assert!(a.find(1).is_none() && a.find(2).is_some());
-        assert_eq!(put(&mut a, 3, 60 * BLOCK).start, first.start + 2 * BLOCK);
-        put(&mut a, 4, 2 * BLOCK); // largest run goes first
-        assert_eq!(put(&mut a, 5, 10), first); // the removed file's space
+        assert_eq!(a.free_bytes(), free);
+        a.release(&r).unwrap();
+        assert_eq!(a.free_bytes(), free + first.len);
+    }
+
+    #[test]
+    fn commit_trims_replaces_and_rename_survives_restart() {
+        let mut a = fresh();
+        let free = a.free_bytes();
+        let s = a.allocate_largest(1).unwrap();
+        a.commit(&s, 10, b"x").unwrap();
+        assert_eq!(a.free_bytes(), free - BLOCK);
+        let s = a.allocate_largest(2).unwrap();
+        a.commit(&s, 0, b"f2").unwrap(); // an empty file
+        let s = a.allocate(3, 20).unwrap();
+        a.commit(&s, 20, b"x").unwrap(); // replaces file 1
+        assert!(a.find(1).is_none());
+        assert!(matches!(a.rename(3, b"f2", false), Err(AllocError::Exists)));
+        a.rename(3, b"f2", true).unwrap();
+        let a = load(a.into_disk());
+        assert_eq!(
+            (a.files().len(), a.find_name(b"f2").unwrap().file_id),
+            (1, 3)
+        );
+        assert_eq!(a.free_bytes(), free - BLOCK);
     }
 
     #[test]
@@ -542,14 +670,14 @@ mod tests {
         let s = a.allocate(2, 10).unwrap();
         assert!(matches!(a.allocate(2, 10), Err(AllocError::Busy)));
         assert!(matches!(
-            a.commit(&s, BLOCK + 1),
+            a.commit(&s, BLOCK + 1, b"b"),
             Err(AllocError::BadLength)
         ));
         let clock = FakeClock::new(0);
         let mut a = DiskAlloc::load(a.into_disk(), SIZE, Some(10), clock.clone(), 1).unwrap();
         let s = a.allocate(3, 10).unwrap();
         clock.advance(10);
-        assert!(matches!(a.commit(&s, 10), Err(AllocError::Expired)));
+        assert!(matches!(a.commit(&s, 10, b"b"), Err(AllocError::Expired)));
         let blank = Ram {
             bytes: vec![0; SIZE as usize],
             tear: false,
@@ -586,7 +714,7 @@ mod tests {
         DiskAlloc::<std::fs::File, FakeClock>::format(&mut f).unwrap();
         let mut a = DiskAlloc::load(f, SIZE, None, FakeClock::new(0), 1).unwrap();
         let s = a.allocate(9, 10).unwrap();
-        a.commit(&s, 10).unwrap();
+        a.commit(&s, 10, b"b").unwrap();
         drop(a);
         let a = DiskAlloc::load(open().unwrap(), SIZE, None, FakeClock::new(0), 1).unwrap();
         assert!(a.find(9).is_some());

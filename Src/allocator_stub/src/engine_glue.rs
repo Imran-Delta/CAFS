@@ -2,14 +2,13 @@
 // SPDX-FileCopyrightText: 2026 Sen
 
 //! [STAND-IN] Lets the stub allocator keep its table through the engine.
-//! Kept apart so Part 1 knows nothing about the allocator.
+//! Lives here so the engine knows nothing about the allocator.
 
 use std::io;
 
-use allocator_stub::TableDisk;
+use io_engine::{Device, Engine, Error};
 
-use crate::device::Device;
-use crate::engine::{Engine, Error};
+use crate::disk_alloc::TableDisk;
 
 fn io_err(e: Error) -> io::Error {
     io::Error::other(format!("{e:?}"))

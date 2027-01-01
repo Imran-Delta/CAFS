@@ -19,7 +19,7 @@ Layout: Part 1 is the bare engine (Set 1). Part 2 is the wrappers (Set 2), one p
 - **Depends on:** OS file API only. Black box to callers (AS-001).
 - **Used by:** Set 2 wrappers, anchors, allocator, tests.
 - **State:** `handle`, `size` (u128, read once at open), `read_only` (bool), `sector_sizes` (logical and physical, u128 each, read once at open), `scratch` (bytes, reused by `ensure_at`).
-- **Concurrency:** one operation at a time. Every operation takes the engine as `inout`; in Rust that is `&mut self`, so the compiler refuses two operations at once. The caller serialises if it shares the engine (AS-013, AS-030).
+- **Concurrency:** `read_at`, `write_at`, `flush` and `ensure_at` take the engine shared (`&self` in Rust), so they may run at the same time. The engine promises nothing about overlapping ranges: the caller (the allocator, through slips) keeps writers apart (AS-013, AS-030). `ensure_at` uses a buffer per call, not the shared `scratch`; `max_ensure_len` is still its limit.
 - **Platform differences:**
   - Linux: `open`, `pread`, `pwrite`, `fdatasync`, `fstat` or `ioctl BLKGETSIZE64`.
   - Windows (deferred, Linux only for now): `CreateFileW`, `ReadFile` and `WriteFile` with an offset, `FlushFileBuffers`, `GetFileSizeEx` or `IOCTL_DISK_GET_LENGTH_INFO` (unverified).
@@ -234,7 +234,7 @@ Part 2a: grant wrapper. Every `fn` below, up to the table of later wrappers, bel
 - **Depends on:** a Set 1 engine (Part 1: `read_at`, `write_at`, `ensure_at`, `flush`, `size`, `sector_sizes`, `close_flush`, `close`), a `Clock` (monotonic, ms), the `Slip` type from the allocator crate.
 - **Used by:** FUSE worker, WAL, cleaner, anything that touches the device.
 - **State:** `inner` (the Set 1 engine), `clock`, `key` (for the tag), `chunk_len` (u128).
-- **Concurrency:** same as Set 1, one operation at a time, `inout` / `&mut self`. The wrapper owns `inner`, so nothing can reach the device without a slip.
+- **Concurrency:** same as Set 1 (`&self`). The wrapper owns `inner`, so nothing can reach the device without a slip. It lives in its own crate, `Src/slip`.
 - **Assumptions used:** AS-045 (lease), AS-046 (allocator dies, slips lapse), AS-048 (checks live here), AS-049 (method a), AS-050 (check per chunk), AS-051 (margin lives on the allocator side).
 
 Shared terms:

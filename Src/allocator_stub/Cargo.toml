@@ -13,4 +13,5 @@ name = "allocator_stub"
 path = "src/lib.rs"
 
 [dependencies]
-# none on purpose: the stub is plain logic
+cafs_slip = { path = "../slip" }
+io_engine = { path = "../FUSE/Linux/x86-64/IO-Engine" }  # engine_glue.rs

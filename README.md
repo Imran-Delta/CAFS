@@ -117,12 +117,10 @@ Critical files (OUTDATED)
 The only buildable component today is the I/O Engine:
 
 ```bash
-cd Src/FUSE/Linux/x86-64/I-O_Engine
+cd Src
 cargo build
 cargo test
 ```
-
-A workspace root is planned so `cargo build` works from the repo root, but it isn't set up yet.
 
 ## Releases & versioning
 

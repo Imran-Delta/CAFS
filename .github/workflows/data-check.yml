@@ -389,7 +389,8 @@ jobs:
       - name: Build and test the I/O Engine (mkfs -> mount -> check -> remount -> confirm on a real .img)
         id: engine-test
         run: |
-          cd Src/FUSE/Linux/x86-64/I-O_Engine
+          # The workspace lives in Src/.
+          cd Src
           cargo build --release
           cargo test --release
 

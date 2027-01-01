@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // SPDX-FileCopyrightText: 2026 Sen
 
-//! [STAND-IN] Replaced by the real allocator. Tests in this file are [PROPOSAL].
+//! [STAND-IN] Replaced when the real allocator defines the slip.
 //!
 //! The slip: a lease on a range of the device.
 //!

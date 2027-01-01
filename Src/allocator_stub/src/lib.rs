@@ -9,12 +9,14 @@
 //! other logic: no waiting, no zones, no placement policy, no revocation.
 //! Pseudo code: `Docs/allocator_stub.pseudo.md`.
 
-pub mod clock;
 pub mod disk_alloc;
-pub mod slip;
+mod engine_glue;
 pub mod stub;
 
+// The slip and its clock are shared code; re-exported for the stub's users.
+pub use cafs_slip::{clock, slip};
+
 pub use clock::{Clock, FakeClock};
-pub use disk_alloc::{AllocError, CkReport, DiskAlloc, Entry, TableDisk};
+pub use disk_alloc::{AllocError, CkReport, DiskAlloc, Entry, TableDisk, NAME_MAX};
 pub use slip::{Extent, Slip};
 pub use stub::{Stub, StubError};

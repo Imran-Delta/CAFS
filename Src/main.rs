@@ -1,29 +1,25 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // SPDX-FileCopyrightText: 2026 Sen
 
-//! [PROPOSAL] Manual test tool.
-//!   stubctl mk  <path> --yes    write an empty table (DESTROYS the start of <path>)
-//!   stubctl ck  <path>          check the table, read-only
-//!   stubctl put <path> <MiB>    store one test file through stub + engine
+//! The one entry point for CAFS binaries. Built from `Src/`.
+//! Today it only holds [PROPOSAL] manual test commands:
+//!   cafs mk    <path> --yes    mkfs: empty table (DESTROYS the start of <path>)
+//!   cafs ck    <path>          fsck: check the table, read-only
+//!   cafs put   <path> <MiB>    store one test file through stub + engine
+//!   cafs mount <path> <dir>    mount until `umount <dir>`
 //! The path is always given by hand; no device name is built in.
 
 use std::path::Path;
 use std::time::Instant;
 
-use allocator_stub::{Clock, DiskAlloc};
-use io_engine::{Engine, Ensure, FileDevice, Granted};
+use allocator_stub::DiskAlloc;
+use cafs_slip::{Granted, Mono};
+use io_engine::{Engine, Ensure, FileDevice};
 
-/// Milliseconds since the tool started (monotonic).
-#[derive(Clone)]
-struct Mono(Instant);
-impl Clock for Mono {
-    fn now_ms(&self) -> u64 {
-        self.0.elapsed().as_millis() as u64
-    }
-}
-
+/// [PROPOSAL] Test-only slip key.
 const KEY: u64 = 0x5eed;
 const CHUNK: usize = 1 << 20;
+
 type Disk = Engine<FileDevice>;
 
 fn main() -> Result<(), String> {
@@ -57,7 +53,7 @@ fn main() -> Result<(), String> {
             let id = (1..).find(|&i| alloc.find(i).is_none()).unwrap();
             // The worker's own engine, without the claim.
             let worker = Disk::open(Path::new(path), false, false, CHUNK).map_err(|e| fail(&e))?;
-            let mut io = Granted::new(worker, clock, KEY, CHUNK).map_err(|e| fail(&e))?;
+            let io = Granted::new(worker, clock, KEY, CHUNK).map_err(|e| fail(&e))?;
             let data: Vec<u8> = (0..len).map(|i| (i as u64 + id) as u8).collect();
             let slip = alloc.allocate(id, len as u128).map_err(|e| fail(&e))?;
             let start = slip.extent.start;
@@ -72,12 +68,22 @@ fn main() -> Result<(), String> {
                     return Err(format!("verify failed at {at}: {seen:?}"));
                 }
             }
-            alloc.commit(&slip, len as u128).map_err(|e| fail(&e))?;
-            println!("file {id}: {len} bytes at offset {start}");
+            let name = format!("test-{id}");
+            alloc
+                .commit(&slip, len as u128, name.as_bytes())
+                .map_err(|e| fail(&e))?;
+            println!("{name}: {len} bytes at offset {start}");
             io.close_flush().map_err(|e| fail(&e))?;
             alloc.into_disk().close_flush().map_err(|e| fail(&e))?;
         }
-        _ => return Err("usage: stubctl mk <path> --yes | ck <path> | put <path> <MiB>".into()),
+        #[cfg(target_os = "linux")]
+        ["mount", path, dir] => cafs_mount::mount(Path::new(path), Path::new(dir))?,
+        _ => {
+            return Err(
+                "usage: cafs mk <path> --yes | ck <path> | put <path> <MiB> | mount <path> <dir>"
+                    .into(),
+            )
+        }
     }
     Ok(())
 }

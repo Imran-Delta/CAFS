@@ -2,8 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Sen
 
 //! Part 1, the bare engine: read, write, flush and compare-I/O by byte offset.
-//! No allocator, no slips, no locks, no O_DIRECT. One operation at a time:
-//! every operation takes `&mut self` (AS-013, AS-030).
+//! No allocator, no slips, no locks, no O_DIRECT. Reads, writes and flushes
+//! take `&self`, so they may run at the same time. The engine promises NOTHING
+//! about overlapping ranges: the caller keeps writers apart (AS-013, AS-030).
 
 use std::fs::OpenOptions;
 use std::io;
@@ -53,8 +54,8 @@ pub struct Engine<D: Device> {
     read_only: bool,
     /// (logical, physical), read once at open.
     sectors: (u128, u128),
-    /// Allocated at open so `ensure_at` never allocates on the write path.
-    scratch: Vec<u8>,
+    /// The longest range one `ensure_at` may compare.
+    max_ensure_len: usize,
 }
 
 impl Engine<FileDevice> {
@@ -117,8 +118,9 @@ impl Engine<FileDevice> {
 }
 
 impl<D: Device> Engine<D> {
-    /// The rest of `open`, shared with test devices.
-    pub(crate) fn from_parts(
+    /// The rest of `open`. Public so another `Device` (a RAM disk with
+    /// faults, say) can sit under the same engine code.
+    pub fn from_parts(
         dev: D,
         size: u128,
         sectors: (u128, u128),
@@ -130,7 +132,7 @@ impl<D: Device> Engine<D> {
             size,
             read_only,
             sectors,
-            scratch: vec![0; max_ensure_len],
+            max_ensure_len,
         }
     }
 
@@ -153,7 +155,7 @@ impl<D: Device> Engine<D> {
     }
 
     /// Fill all of `buf` from `offset`.
-    pub fn read_at(&mut self, offset: u128, buf: &mut [u8]) -> Result<(), Error> {
+    pub fn read_at(&self, offset: u128, buf: &mut [u8]) -> Result<(), Error> {
         let start = self.range(offset, buf.len())?;
         let mut done = 0;
         // The OS may move fewer bytes than asked (AS-024), so loop.
@@ -171,7 +173,7 @@ impl<D: Device> Engine<D> {
 
     /// Hand all of `data` to the OS (not necessarily to the platter).
     /// Never grows a file and never writes past the end.
-    pub fn write_at(&mut self, offset: u128, data: &[u8]) -> Result<(), Error> {
+    pub fn write_at(&self, offset: u128, data: &[u8]) -> Result<(), Error> {
         if self.read_only {
             return Err(Error::ReadOnly);
         }
@@ -190,7 +192,7 @@ impl<D: Device> Engine<D> {
     }
 
     /// Push earlier writes to stable storage, if the device tells the truth.
-    pub fn flush(&mut self) -> Result<(), Error> {
+    pub fn flush(&self) -> Result<(), Error> {
         if self.read_only {
             return Ok(()); // nothing can be dirty
         }
@@ -200,13 +202,13 @@ impl<D: Device> Engine<D> {
     /// Compare, and write only when needed. QUESTION Q1: the name.
     /// NOT atomic: the caller holds the range alone (AS-030).
     pub fn ensure_at(
-        &mut self,
+        &self,
         offset: u128,
         data: &[u8],
         expected: Option<&[u8]>,
         dry: bool,
     ) -> Result<Ensure, Error> {
-        if data.len() > self.scratch.len() {
+        if data.len() > self.max_ensure_len {
             return Err(Error::TooLong); // the caller splits larger ranges
         }
         if expected.is_some_and(|e| e.len() != data.len()) {
@@ -215,15 +217,12 @@ impl<D: Device> Engine<D> {
         if !dry && self.read_only {
             return Err(Error::ReadOnly);
         }
-        // Lend the scratch buffer to `read_at`, and always put it back.
-        let mut scratch = std::mem::take(&mut self.scratch);
-        let got = &mut scratch[..data.len()];
-        // This one read is the whole cost when the bytes are equal.
-        let read = self.read_at(offset, got);
+        // A buffer per call, so two calls never share one. This one read is
+        // the whole cost when the bytes are equal.
+        let mut got = vec![0; data.len()];
+        self.read_at(offset, &mut got)?;
         // Whole-range compare only in v1.
-        let equal = *got == *expected.unwrap_or(data);
-        self.scratch = scratch;
-        read?;
+        let equal = got == expected.unwrap_or(data);
         match expected {
             None if equal => return Ok(Ensure::Same),
             // Writing now could destroy newer data.
@@ -239,7 +238,7 @@ impl<D: Device> Engine<D> {
 
     /// First Ctrl+C: flush, then close. The handle closes even if the flush
     /// fails. Blocks until the drive is done. QUESTION Q3: the names.
-    pub fn close_flush(mut self) -> Result<(), Error> {
+    pub fn close_flush(self) -> Result<(), Error> {
         let flushed = self.flush();
         let closed = self.dev.close().map_err(os);
         flushed.and(closed)

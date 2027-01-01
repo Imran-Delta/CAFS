@@ -10,11 +10,12 @@ use std::os::fd::IntoRawFd;
 use std::os::unix::fs::FileExt;
 
 /// Each call is ONE OS call and may move fewer bytes than asked.
+/// `&self`: calls may run at the same time.
 pub trait Device {
-    fn read(&mut self, buf: &mut [u8], offset: u64) -> io::Result<usize>;
-    fn write(&mut self, data: &[u8], offset: u64) -> io::Result<usize>;
+    fn read(&self, buf: &mut [u8], offset: u64) -> io::Result<usize>;
+    fn write(&self, data: &[u8], offset: u64) -> io::Result<usize>;
     /// `fdatasync`.
-    fn flush(&mut self) -> io::Result<()>;
+    fn flush(&self) -> io::Result<()>;
     fn close(self) -> io::Result<()>;
 }
 
@@ -22,13 +23,13 @@ pub trait Device {
 pub struct FileDevice(pub(crate) File);
 
 impl Device for FileDevice {
-    fn read(&mut self, buf: &mut [u8], offset: u64) -> io::Result<usize> {
+    fn read(&self, buf: &mut [u8], offset: u64) -> io::Result<usize> {
         self.0.read_at(buf, offset)
     }
-    fn write(&mut self, data: &[u8], offset: u64) -> io::Result<usize> {
+    fn write(&self, data: &[u8], offset: u64) -> io::Result<usize> {
         self.0.write_at(data, offset)
     }
-    fn flush(&mut self) -> io::Result<()> {
+    fn flush(&self) -> io::Result<()> {
         // `fdatasync` skips metadata such as the modified time.
         self.0.sync_data()
     }

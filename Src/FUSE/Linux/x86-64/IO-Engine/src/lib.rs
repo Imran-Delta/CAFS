@@ -9,12 +9,9 @@
 
 pub mod device;
 pub mod engine;
-pub mod granted;
-mod stub_glue;
 
 #[cfg(test)]
 mod tests;
 
 pub use device::{Device, FileDevice};
 pub use engine::{Engine, Ensure, Error};
-pub use granted::{GrantError, Granted};

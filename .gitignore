@@ -47,3 +47,4 @@ fs
 # Test files
 /test_*
 /test/
+target/

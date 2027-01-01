@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // SPDX-FileCopyrightText: 2026 Sen
 
-//! [STAND-IN] Replaced by the real allocator. Tests in this file are [PROPOSAL].
+//! [STAND-IN] Replaced when the real allocator defines the slip.
 //!
 //! Time source for slip deadlines.
 //!
 //! ASSUME AS-045: deadlines are in milliseconds. The real clock will be a
-//! monotonic one (Claude's suggestion, not confirmed). Only tests use the
-//! stub today, so only the fake clock exists; the real one is written when
-//! something needs it.
+//! monotonic one (Claude's suggestion, not confirmed): `Mono` for programs,
+//! `FakeClock` for tests.
 
 use std::cell::Cell;
 use std::rc::Rc;
+use std::time::Instant;
 
 /// Milliseconds on a clock that only moves forward.
 pub trait Clock {
@@ -37,5 +37,15 @@ impl FakeClock {
 impl Clock for FakeClock {
     fn now_ms(&self) -> u64 {
         self.0.get()
+    }
+}
+
+/// Milliseconds since the given start (monotonic).
+#[derive(Clone)]
+pub struct Mono(pub Instant);
+
+impl Clock for Mono {
+    fn now_ms(&self) -> u64 {
+        self.0.elapsed().as_millis() as u64
     }
 }

@@ -5,10 +5,10 @@
 //! It never calls the allocator (AS-045, AS-048). Method (a): no early revoke.
 //! It owns the engine, so nothing reaches the device without a slip.
 
-use allocator_stub::{Clock, Slip}; // [STAND-IN] the slip type's home
+use io_engine::{Device, Engine, Ensure, Error};
 
-use crate::device::Device;
-use crate::engine::{Engine, Ensure, Error};
+use crate::clock::Clock;
+use crate::slip::Slip;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum GrantError {
@@ -88,7 +88,7 @@ impl<D: Device, C: Clock> Granted<D, C> {
     /// Checked once per chunk, so a lease that ends mid-copy stops the copy
     /// (AS-050). At least one pass, so a bad slip fails even for 0 bytes.
     pub fn read_granted(
-        &mut self,
+        &self,
         slip: &Slip,
         file_id: u64,
         offset: u128,
@@ -114,7 +114,7 @@ impl<D: Device, C: Clock> Granted<D, C> {
     /// Check and write are not atomic; the allocator's quarantine covers that
     /// (AS-051).
     pub fn write_granted(
-        &mut self,
+        &self,
         slip: &Slip,
         file_id: u64,
         offset: u128,
@@ -137,7 +137,7 @@ impl<D: Device, C: Clock> Granted<D, C> {
     /// One check for the whole range: `max_ensure_len` bounds one call.
     /// A non-dry call needs a write slip even if the answer is `Same`.
     pub fn ensure_granted(
-        &mut self,
+        &self,
         slip: &Slip,
         file_id: u64,
         offset: u128,
@@ -156,7 +156,7 @@ impl<D: Device, C: Clock> Granted<D, C> {
     pub fn sector_sizes(&self) -> (u128, u128) {
         self.inner.sector_sizes()
     }
-    pub fn flush(&mut self) -> Result<(), Error> {
+    pub fn flush(&self) -> Result<(), Error> {
         self.inner.flush()
     }
     pub fn close_flush(self) -> Result<(), Error> {
