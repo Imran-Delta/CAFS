@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// SPDX-FileCopyrightText: 2026 Sen
+// SPDX-FileCopyrightText: 2026-2027 Imran Bin Gifary
 
 //! [STAND-IN] Lets the stub allocator keep its table through the engine.
 //! Lives here so the engine knows nothing about the allocator.

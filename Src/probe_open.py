@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-3-Clause
-# SPDX-FileCopyrightText: 2026 Sen
+# SPDX-FileCopyrightText: 2026-2027 Imran Bin Gifary
 """Probes for the OS-touching lines of `open` (Part 1 of io_engine.pseudo.md).
 
 One claim per probe, one output line:  ID | claim | what the OS did.

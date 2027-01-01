@@ -1,5 +1,7 @@
 # Configurable Adaptive FileSystem (CAFS)
 
+(Readme will need some time before I can rewrite it)
+
 This is a config-first filesystem inspired by the Linux Kernel and ZFS and is for consumer drives.
 
 > [!WARNING]
