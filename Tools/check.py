@@ -32,14 +32,28 @@ def scan_repo():
             check=True,
             text=True
         )
-        # -z separates filenames with null bytes, avoiding issues with spaces in names
         tracked_files = result.stdout.split('\0')
+
+        # Use git's built-in -d flag to get files deleted from the working tree
+        del_result = subprocess.run(
+            ['git', 'ls-files', '-d', '-z'],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            check=True,
+            text=True
+        )
+        deleted_files = set(del_result.stdout.split('\0'))
+
     except subprocess.CalledProcessError:
         print("❌ Error: Not a git repository or git is not installed.")
         sys.exit(1)
 
     for rel_path in tracked_files:
         if not rel_path:
+            continue
+            
+        # Skip files that are tracked but deleted from the working tree
+        if rel_path in deleted_files:
             continue
             
         full_path = REPO_ROOT / rel_path
