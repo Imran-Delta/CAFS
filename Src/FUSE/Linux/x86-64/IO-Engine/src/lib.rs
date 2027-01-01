@@ -7,11 +7,9 @@
 //! or a choice not yet agreed. Untagged code follows the pseudo code, which is
 //! still a draft.
 
-pub mod device;
 pub mod engine;
 
 #[cfg(test)]
 mod tests;
 
-pub use device::{Device, FileDevice};
-pub use engine::{Engine, Ensure, Error};
+pub use engine::{Device, Engine, Ensure, Error, FileDevice};
