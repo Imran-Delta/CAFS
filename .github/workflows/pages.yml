@@ -20,14 +20,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
-      - name: Install mdBook
-        uses: taiki-e/install-action@v2
-        with:
-          tool: mdbook
-      - name: Build documentation
-        run: mdbook build Docs
-      - name: Add landing page
-        run: cp index.html site/index.html
+      - name: Collect the site
+        run: mkdir site && cp index.html site/
       - name: Configure Pages
         uses: actions/configure-pages@v5
       - name: Upload Pages artifact
