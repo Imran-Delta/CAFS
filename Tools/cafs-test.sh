@@ -165,8 +165,10 @@ mount_down() {
   echo "daemon $MPID did not exit"; return 1
 }
 query_ram() {
-  "$BIN" query "$MNT" files renamed | grep -q renamed &&
-    "$BIN" query "$MNT" stat free && "$BIN" query "$MNT" free
+  "$BIN" query "$MNT" files | grep -q renamed &&
+    "$BIN" query "$MNT" stat && "$BIN" query "$MNT" free &&
+    "$BIN" query "$MNT" layout | grep -q '^store_root_block=' &&
+    "$BIN" query "$MNT" raw 0 8 | grep -q "43 41 46 53"
 }
 copy_and_rename() { cp "$FILE" "$MNT/copied" && mv "$MNT/copied" "$MNT/renamed"; }
 remount_and_compare() { mount_down && mount_up && cmp "$FILE" "$MNT/renamed" && mount_down; }

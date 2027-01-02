@@ -18,7 +18,7 @@ pub use cafs_slip::{clock, slip};
 
 pub use clock::{Clock, FakeClock};
 pub use disk_alloc::{
-    AllocError, CkReport, DiskAlloc, Entry, TableDisk, BLOCK, DATA_START, NAME_MAX,
+    AllocError, CkReport, DiskAlloc, Entry, TableDisk, BLOCK, DATA_START, NAME_MAX, STORE_START,
 };
 pub use slip::{Extent, Slip};
 pub use stub::{Stub, StubError};

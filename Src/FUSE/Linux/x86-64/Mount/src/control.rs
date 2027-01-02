@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026-2027 Imran Bin Gifary
 
 //! Ask a running mount for the state it holds in RAM, over a Unix socket.
-//! One request per connection: `<what> [filter]`; the answer is `ok` and the
+//! One request per connection: `<topic> [args]`; the answer is `ok` and the
 //! lines, or `err <why>`. Read-only. [PROPOSAL] Text format, for testing.
 
 use std::collections::hash_map::DefaultHasher;
@@ -21,7 +21,7 @@ use allocator_stub::{BLOCK, DATA_START};
 use super::{Handle, State};
 
 const TIMEOUT: Duration = Duration::from_secs(2);
-const TOPICS: &str = "stat | free | files | handles | all";
+const TOPICS: &str = "stat | free | files | handles | layout | raw <offset> <len> | all";
 
 /// Where the sockets and daemon logs live. Only this user may enter it.
 fn runtime_dir() -> io::Result<PathBuf> {
@@ -75,42 +75,62 @@ fn answer(mut stream: UnixStream, state: &Mutex<State>) -> io::Result<()> {
     let mut line = String::new();
     BufReader::new((&stream).take(1024)).read_line(&mut line)?;
     let line = line.trim_end_matches('\n');
-    let (what, filter) = line.split_once(' ').unwrap_or((line, ""));
+    let (what, args) = line.split_once(' ').unwrap_or((line, ""));
     // The lock is released before writing, so a slow reader stalls nothing.
     let report = state
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .report(what);
+        .report(what, args);
     match report {
-        Some(text) => {
-            stream.write_all(b"ok\n")?;
-            for l in text.lines().filter(|l| l.contains(filter)) {
-                writeln!(stream, "{l}")?;
-            }
-            Ok(())
-        }
-        None => writeln!(stream, "err unknown query; use {TOPICS}"),
+        Ok(text) => write!(stream, "ok\n{text}"),
+        Err(why) => writeln!(stream, "err {why}"),
     }
 }
 
 impl State {
-    /// `None` = no such topic. Offsets and lengths are in bytes.
-    fn report(&self, what: &str) -> Option<String> {
+    /// Offsets and lengths are in bytes.
+    fn report(&mut self, what: &str, args: &str) -> Result<String, String> {
         let mut out = String::new();
         match what {
             "stat" => self.stat(&mut out),
             "free" => self.free(&mut out),
             "files" => self.files(&mut out),
             "handles" => self.open_handles(&mut out),
+            "layout" => out = self.volume.describe(),
+            "raw" => self.raw(args, &mut out)?,
             "all" => {
+                out = self.volume.describe();
                 self.stat(&mut out);
                 self.free(&mut out);
                 self.files(&mut out);
                 self.open_handles(&mut out);
             }
-            _ => return None,
+            _ => return Err(format!("unknown query; use {TOPICS}")),
         }
-        Some(out)
+        Ok(out)
+    }
+
+    /// Hex of up to one block, read from the device (or the OS cache).
+    fn raw(&mut self, args: &str, out: &mut String) -> Result<(), String> {
+        let mut words = args.split_whitespace().map(str::parse::<u64>);
+        let (Some(Ok(at)), Some(Ok(len @ 1..=4096)), None) =
+            (words.next(), words.next(), words.next())
+        else {
+            return Err("use: raw <offset> <len up to 4096>".into());
+        };
+        let mut buf = vec![0; len as usize];
+        self.alloc
+            .disk()
+            .read_at(at.into(), &mut buf)
+            .map_err(|e| format!("{e:?}"))?;
+        for (i, row) in buf.chunks(16).enumerate() {
+            let _ = write!(out, "{:010}:", at + 16 * i as u64);
+            for b in row {
+                let _ = write!(out, " {b:02x}");
+            }
+            out.push('\n');
+        }
+        Ok(())
     }
 
     fn stat(&self, out: &mut String) {
@@ -183,7 +203,7 @@ impl State {
 }
 
 /// Send one query to the daemon that serves `dir`.
-pub fn query(dir: &Path, what: &str, filter: &str) -> Result<String, String> {
+pub fn query(dir: &Path, request: &str) -> Result<String, String> {
     let none = |e: io::Error| {
         format!(
             "no CAFS daemon found for {} ({e}); if it was mounted with sudo, query with sudo",
@@ -195,7 +215,7 @@ pub fn query(dir: &Path, what: &str, filter: &str) -> Result<String, String> {
     stream
         .set_read_timeout(Some(TIMEOUT * 5))
         .map_err(io_fail)?;
-    writeln!(stream, "{what} {filter}").map_err(io_fail)?;
+    writeln!(stream, "{request}").map_err(io_fail)?;
     let mut reply = String::new();
     stream.read_to_string(&mut reply).map_err(io_fail)?;
     match reply.strip_prefix("ok\n") {
