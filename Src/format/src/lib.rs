@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// SPDX-FileCopyrightText: 2026-2027 Sen
+// SPDX-FileCopyrightText: 2026-2027 Imran Bin Gifary
 
 //! What `mk` writes besides the file table, and how it is read back. Bytes in,
 //! bytes out: the caller does the I/O. Follows `Docs/fs.info`, except:

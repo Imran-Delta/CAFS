@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// SPDX-FileCopyrightText: 2026-2027 Sen
+// SPDX-FileCopyrightText: 2026-2027 Imran Bin Gifary
 
 //! Ask a running mount for the state it holds in RAM, over a Unix socket.
 //! One request per connection: `<topic> [args]`; the answer is `ok` and the
