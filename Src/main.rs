@@ -6,7 +6,11 @@
 //!   cafs mk    <path> --yes    mkfs: empty table (DESTROYS the start of <path>)
 //!   cafs ck    <path>          fsck: check the table, read-only
 //!   cafs put   <path> <MiB>    store one test file through stub + engine
-//!   cafs mount <path> <dir>    mount until `umount <dir>`
+//!   cafs mount <path> <dir>    mount in the background
+//!   cafs mount -f <path> <dir> mount in the foreground
+//!   cafs query <dir> <stat|free|files|handles|all> [filter]
+//!                              RAM state of a mount; `filter` keeps only
+//!                              the lines that contain it
 //! The path is always given by hand; no device name is built in.
 
 use std::path::Path;
@@ -21,6 +25,12 @@ const KEY: u64 = 0x5eed;
 const CHUNK: usize = 1 << 20;
 
 type Disk = Engine<FileDevice>;
+
+/// Unlike `print!`, does not panic when piped into `head`.
+#[cfg(target_os = "linux")]
+fn print_raw(text: &str) {
+    let _ = std::io::Write::write_all(&mut std::io::stdout(), text.as_bytes());
+}
 
 fn main() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -77,10 +87,19 @@ fn main() -> Result<(), String> {
             alloc.into_disk().close_flush().map_err(|e| fail(&e))?;
         }
         #[cfg(target_os = "linux")]
-        ["mount", path, dir] => cafs_mount::mount(Path::new(path), Path::new(dir))?,
+        ["mount", "-f", path, dir] => cafs_mount::mount(Path::new(path), Path::new(dir))?,
+        #[cfg(target_os = "linux")]
+        ["mount", path, dir] => cafs_mount::daemonize(Path::new(path), Path::new(dir))?,
+        #[cfg(target_os = "linux")]
+        ["query", dir, what] => print_raw(&cafs_mount::query(Path::new(dir), what, "")?),
+        #[cfg(target_os = "linux")]
+        ["query", dir, what, filter] => {
+            print_raw(&cafs_mount::query(Path::new(dir), what, filter)?)
+        }
         _ => {
             return Err(
-                "usage: cafs mk <path> --yes | ck <path> | put <path> <MiB> | mount <path> <dir>"
+                "usage: cafs mk <path> --yes | ck <path> | put <path> <MiB> | \
+                 mount [-f] <path> <dir> | query <dir> <what> [filter]"
                     .into(),
             )
         }
