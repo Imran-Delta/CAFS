@@ -418,6 +418,11 @@ impl<D: TableDisk, C: Clock> DiskAlloc<D, C> {
         &self.table
     }
 
+    /// Unused stretches, in bytes. Space under an open write is not listed.
+    pub fn free_runs(&self) -> &[Extent] {
+        self.stub.free_runs()
+    }
+
     pub fn free_bytes(&self) -> u128 {
         self.stub.free_runs().iter().map(|r| r.len).sum()
     }

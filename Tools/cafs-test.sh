@@ -149,18 +149,25 @@ skip() { SKIPPED=$((SKIPPED + 1)); printf '  %-22s%s\n' "$1" "${Y}skip${Z}  $2";
 
 BIN=${CARGO_TARGET_DIR:-$SRC/target}/release/cafs
 mk() { WROTE=1; "$BIN" mk "$TARGET" --yes; }
+# `mount` returns once the daemon is up. It is waited for after unmounting,
+# because it holds the device until it has exited.
 mount_up() {
-  sudo "$BIN" mount "$TARGET" "$MNT" >"$MLOG" 2>&1 &
-  MPID=$!
+  "$BIN" mount "$TARGET" "$MNT" >"$MLOG" 2>&1 || return 1
+  MPID=$("$BIN" query "$MNT" stat pid | cut -d= -f2)
+}
+mount_down() {
+  "$FUSERMOUNT" -u "$MNT" || return 1
   local i
   for ((i = 0; i < 100; i++)); do
-    grep -q " $MNT " /proc/mounts && return 0
-    kill -0 "$MPID" 2>/dev/null || break
+    kill -0 "$MPID" 2>/dev/null || return 0
     sleep 0.1
   done
-  echo "mount did not come up"; return 1
+  echo "daemon $MPID did not exit"; return 1
 }
-mount_down() { "$FUSERMOUNT" -u "$MNT" && wait "$MPID" && MPID=; }
+query_ram() {
+  "$BIN" query "$MNT" files renamed | grep -q renamed &&
+    "$BIN" query "$MNT" stat free && "$BIN" query "$MNT" free
+}
 copy_and_rename() { cp "$FILE" "$MNT/copied" && mv "$MNT/copied" "$MNT/renamed"; }
 remount_and_compare() { mount_down && mount_up && cmp "$FILE" "$MNT/renamed" && mount_down; }
 
@@ -183,6 +190,7 @@ else
   [[ -n $FILE ]] || { FILE=$WORK/sample.bin; head -c 16M /dev/urandom >"$FILE"; }
   step "mount" mount_up
   step "copy in + rename" copy_and_rename
+  step "query" query_ram
   step "remount + compare" remount_and_compare
   step "ck after mount" "$BIN" ck "$TARGET"
 fi
