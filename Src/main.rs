@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// SPDX-FileCopyrightText: 2026 Sen
+// SPDX-FileCopyrightText: 2026 Imran Bin Gifary
 
 //! The one entry point for CAFS binaries. Built from `Src/`.
 //! Today it only holds [PROPOSAL] manual test commands:

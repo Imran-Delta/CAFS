@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// SPDX-FileCopyrightText: 2026-2027 Sen
+// SPDX-FileCopyrightText: 2026-2027 Imran Bin Gifary
 
 //! Start `cafs mount -f` in the background and return once it can be queried.
 //! The program is run again rather than forked, which is safe with threads.
