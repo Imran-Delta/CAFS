@@ -34,8 +34,10 @@ use crate::stub::{Stub, StubError};
 pub const BLOCK: u128 = 4096;
 /// [PROPOSAL] Bytes reserved for one table copy (about 74 000 files).
 pub const SLOT: u128 = 4 << 20;
+/// Where the two table copies start; before it are the volume structures.
+pub const STORE_START: u128 = 1 << 20;
 /// Where file data starts.
-pub const DATA_START: u128 = 2 * SLOT;
+pub const DATA_START: u128 = STORE_START + 2 * SLOT;
 
 const MAGIC: &[u8; 8] = b"CAFSTAB2";
 const HEADER: usize = 32; // magic, generation, count, checksum
@@ -186,8 +188,8 @@ impl<D: TableDisk, C: Clock> DiskAlloc<D, C> {
         // Wipe all of copy 0 first. An old table with a higher generation would
         // win, and an old filesystem signature (ext4 sits at 1 KiB) would make
         // the OS still see, and maybe mount, the old filesystem.
-        disk.write_at(0, &vec![0; SLOT as usize])?;
-        disk.write_at(SLOT, &encode(1, &[]))?;
+        disk.write_at(STORE_START, &vec![0; SLOT as usize])?;
+        disk.write_at(STORE_START + SLOT, &encode(1, &[]))?;
         disk.flush()?;
         Ok(())
     }
@@ -203,8 +205,8 @@ impl<D: TableDisk, C: Clock> DiskAlloc<D, C> {
         if end < DATA_START + BLOCK {
             return Err(AllocError::TooSmall);
         }
-        let a = decode(disk, 0)?;
-        let b = decode(disk, SLOT)?;
+        let a = decode(disk, STORE_START)?;
+        let b = decode(disk, STORE_START + SLOT)?;
         let copies = [&a, &b].map(|c| c.as_ref().map(|(g, t)| (*g, t.len())));
         let (_, table) = [a, b]
             .into_iter()
@@ -230,8 +232,8 @@ impl<D: TableDisk, C: Clock> DiskAlloc<D, C> {
         if end < DATA_START + BLOCK {
             return Err(AllocError::TooSmall);
         }
-        let a = decode(&mut disk, 0)?;
-        let b = decode(&mut disk, SLOT)?;
+        let a = decode(&mut disk, STORE_START)?;
+        let b = decode(&mut disk, STORE_START + SLOT)?;
         let (generation, table) = [a, b]
             .into_iter()
             .flatten()
@@ -450,7 +452,7 @@ impl<D: TableDisk, C: Clock> DiskAlloc<D, C> {
             return Err(AllocError::TableFull);
         }
         let generation = self.generation + 1;
-        let at = u128::from(generation % 2) * SLOT;
+        let at = STORE_START + u128::from(generation % 2) * SLOT;
         let written = self
             .disk
             .write_at(at, &encode(generation, &next))

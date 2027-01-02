@@ -76,6 +76,7 @@ struct State {
     gid: u32,
     mounted: SystemTime,
     device_bytes: u128,
+    volume: cafs_format::Volume,
 }
 
 fn alloc_errno(e: AllocError) -> Errno {
@@ -699,7 +700,9 @@ pub fn mount(device: &Path, dir: &Path) -> Result<(), String> {
     // engine behind the slip wrapper.
     let disk = Disk::open(device, false, true, CHUNK).map_err(|e| fail(&e))?;
     let size = disk.size();
-    let alloc = DiskAlloc::load(disk, size, None, clock.clone(), KEY).map_err(|e| fail(&e))?;
+    let volume = cafs_format::open(|at, buf| disk.read_at(at.into(), buf).is_ok())?;
+    let end = cafs_format::data_end(size);
+    let alloc = DiskAlloc::load(disk, end, None, clock.clone(), KEY).map_err(|e| fail(&e))?;
     let worker = Disk::open(device, false, false, CHUNK).map_err(|e| fail(&e))?;
     let io = Granted::new(worker, clock, KEY, CHUNK).map_err(|e| fail(&e))?;
     // Under sudo, the files belong to the user who ran sudo.
@@ -723,6 +726,7 @@ pub fn mount(device: &Path, dir: &Path) -> Result<(), String> {
         gid: id("SUDO_GID", gid),
         mounted: SystemTime::now(),
         device_bytes: size,
+        volume,
     };
     let socket = control::socket_path(dir).map_err(|e| fail(&e))?;
     let state = Arc::new(Mutex::new(state));

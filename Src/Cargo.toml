@@ -4,8 +4,8 @@
 # One place to build from: `cd Src`, then `cargo build` / `cargo test`.
 # The kernel side stays out (separate binary, separate licence).
 [workspace]
-members = ["Alloc", "allocator_stub", "slip", "FUSE/Linux/x86-64/IO-Engine", "FUSE/Linux/x86-64/Mount"]
-default-members = [".", "Alloc", "allocator_stub", "slip", "FUSE/Linux/x86-64/IO-Engine", "FUSE/Linux/x86-64/Mount"]
+members = ["Alloc", "format", "allocator_stub", "slip", "FUSE/Linux/x86-64/IO-Engine", "FUSE/Linux/x86-64/Mount"]
+default-members = [".", "Alloc", "format", "allocator_stub", "slip", "FUSE/Linux/x86-64/IO-Engine", "FUSE/Linux/x86-64/Mount"]
 exclude = ["Shared"]
 resolver = "2"
 
@@ -21,6 +21,7 @@ path = "main.rs"
 
 [dependencies]
 allocator_stub = { path = "allocator_stub" }  # [STAND-IN]
+cafs_format = { path = "format" }
 cafs_slip = { path = "slip" }
 io_engine = { path = "FUSE/Linux/x86-64/IO-Engine" }
 
