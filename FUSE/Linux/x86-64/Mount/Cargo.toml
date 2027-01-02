@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-3-Clause
-# SPDX-FileCopyrightText: 2026-2027 Imran Bin Gifary
+# SPDX-FileCopyrightText: 2026 Imran Bin Gifary
 
 [package]
 name = "cafs_mount"
@@ -12,6 +12,7 @@ description = "[STAND-IN] FUSE mount for testing cp and mv."
 [target.'cfg(target_os = "linux")'.dependencies]
 allocator_stub = { path = "../../../../allocator_stub" }
 io_engine = { path = "../IO-Engine" }
+cafs_format = { path = "../../../../format" }
 cafs_slip = { path = "../../../../slip" }
 fuser = "0.23"  # FUSE protocol (MIT)
 libc = "0.2"

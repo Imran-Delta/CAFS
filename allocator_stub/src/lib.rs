@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// SPDX-FileCopyrightText: 2026-2027 Imran Bin Gifary
+// SPDX-FileCopyrightText: 2026 Imran Bin Gifary
 
 //! [STAND-IN] Replaced by the real allocator. Tests in this file are [PROPOSAL].
 //!
@@ -17,6 +17,8 @@ pub mod stub;
 pub use cafs_slip::{clock, slip};
 
 pub use clock::{Clock, FakeClock};
-pub use disk_alloc::{AllocError, CkReport, DiskAlloc, Entry, TableDisk, NAME_MAX};
+pub use disk_alloc::{
+    AllocError, CkReport, DiskAlloc, Entry, TableDisk, BLOCK, DATA_START, NAME_MAX, STORE_START,
+};
 pub use slip::{Extent, Slip};
 pub use stub::{Stub, StubError};

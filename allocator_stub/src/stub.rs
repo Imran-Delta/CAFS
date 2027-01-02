@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// SPDX-FileCopyrightText: 2026-2027 Imran Bin Gifary
+// SPDX-FileCopyrightText: 2026 Imran Bin Gifary
 
 //! [STAND-IN] Replaced by the real allocator. Tests in this file are [PROPOSAL].
 //!

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// SPDX-FileCopyrightText: 2026-2027 Imran Bin Gifary
+// SPDX-FileCopyrightText: 2026 Imran Bin Gifary
 
 //! [STAND-IN] A flat FUSE filesystem, enough for `cp` and `mv`.
 //!
@@ -20,14 +20,20 @@ use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::io;
 use std::os::unix::ffi::OsStrExt;
-use std::path::Path;
-use std::sync::{Mutex, MutexGuard};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime};
 
 use allocator_stub::{AllocError, DiskAlloc, Slip, StubError, NAME_MAX};
 use cafs_slip::{GrantError, Granted, Mono};
 use fuser::*;
 use io_engine::{Engine, FileDevice};
+
+mod control;
+mod daemon;
+
+pub use control::query;
+pub use daemon::daemonize;
 
 /// [PROPOSAL] Test-only slip key.
 pub const KEY: u64 = 0x5eed;
@@ -69,6 +75,8 @@ struct State {
     uid: u32,
     gid: u32,
     mounted: SystemTime,
+    device_bytes: u128,
+    volume: cafs_format::Volume,
 }
 
 fn alloc_errno(e: AllocError) -> Errno {
@@ -410,11 +418,15 @@ impl State {
     }
 }
 
-struct Cafs(Mutex<State>);
+struct Cafs {
+    state: Arc<Mutex<State>>,
+    /// Where `cafs query` reaches this mount.
+    socket: PathBuf,
+}
 
 impl Cafs {
     fn state(&self) -> MutexGuard<'_, State> {
-        self.0.lock().expect("a request panicked earlier")
+        self.state.lock().expect("a request panicked earlier")
     }
 }
 
@@ -441,7 +453,8 @@ impl Filesystem for Cafs {
         // from editing it.
         config
             .add_capabilities(InitFlags::FUSE_ATOMIC_O_TRUNC)
-            .map_err(|_| io::Error::other("kernel lacks FUSE_ATOMIC_O_TRUNC"))
+            .map_err(|_| io::Error::other("kernel lacks FUSE_ATOMIC_O_TRUNC"))?;
+        control::serve(&self.socket, Arc::clone(&self.state))
     }
 
     fn lookup(&self, _req: &Request, parent: INodeNo, name: &OsStr, reply: ReplyEntry) {
@@ -679,7 +692,7 @@ impl Filesystem for Cafs {
     }
 }
 
-/// Mount `device` on `dir` and serve until `umount`.
+/// Mount `device` on `dir` and serve until `umount`, in this process.
 pub fn mount(device: &Path, dir: &Path) -> Result<(), String> {
     let fail = |e: &dyn std::fmt::Debug| format!("{e:?}");
     let clock = Mono(Instant::now());
@@ -687,7 +700,9 @@ pub fn mount(device: &Path, dir: &Path) -> Result<(), String> {
     // engine behind the slip wrapper.
     let disk = Disk::open(device, false, true, CHUNK).map_err(|e| fail(&e))?;
     let size = disk.size();
-    let alloc = DiskAlloc::load(disk, size, None, clock.clone(), KEY).map_err(|e| fail(&e))?;
+    let volume = cafs_format::open(|at, buf| disk.read_at(at.into(), buf).is_ok())?;
+    let end = cafs_format::data_end(size);
+    let alloc = DiskAlloc::load(disk, end, None, clock.clone(), KEY).map_err(|e| fail(&e))?;
     let worker = Disk::open(device, false, false, CHUNK).map_err(|e| fail(&e))?;
     let io = Granted::new(worker, clock, KEY, CHUNK).map_err(|e| fail(&e))?;
     // Under sudo, the files belong to the user who ran sudo.
@@ -710,7 +725,17 @@ pub fn mount(device: &Path, dir: &Path) -> Result<(), String> {
         uid: id("SUDO_UID", uid),
         gid: id("SUDO_GID", gid),
         mounted: SystemTime::now(),
+        device_bytes: size,
+        volume,
     };
+    let socket = control::socket_path(dir).map_err(|e| fail(&e))?;
+    let state = Arc::new(Mutex::new(state));
+    let fs = || Cafs {
+        state: Arc::clone(&state),
+        socket: socket.clone(),
+    };
+    // SAFETY: this call cannot fail.
+    let root = unsafe { libc::geteuid() } == 0;
     let mut config = Config::default();
     config.mount_options = vec![
         MountOption::FSName("cafs".into()),
@@ -719,6 +744,27 @@ pub fn mount(device: &Path, dir: &Path) -> Result<(), String> {
         // So a killed daemon does not leave a dead mount point behind.
         MountOption::AutoUnmount,
     ];
-    config.acl = SessionACL::All;
-    fuser::mount(Cafs(Mutex::new(state)), dir, &config).map_err(|e| fail(&e))
+    // Under sudo, root mounts and the user must get in (`allow_other`). A
+    // normal user keeps the mount to themselves and needs no /etc/fuse.conf.
+    config.acl = if root {
+        SessionACL::All
+    } else {
+        SessionACL::Owner
+    };
+    let served = match fuser::mount(fs(), dir, &config) {
+        // Older fusermount3 cannot auto-unmount a private mount.
+        Err(e) if !root && e.kind() == io::ErrorKind::InvalidInput => {
+            eprintln!(
+                "cafs: no auto-unmount (needs fusermount3 3.15); if CAFS is killed, run \
+                 `fusermount3 -u` on the mount point"
+            );
+            config
+                .mount_options
+                .retain(|o| !matches!(o, MountOption::AutoUnmount));
+            fuser::mount(fs(), dir, &config)
+        }
+        other => other,
+    };
+    let _ = std::fs::remove_file(&socket);
+    served.map_err(|e| fail(&e))
 }

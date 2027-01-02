@@ -1,18 +1,57 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// SPDX-FileCopyrightText: 2026-2027 Imran Bin Gifary
+// SPDX-FileCopyrightText: 2026 Imran Bin Gifary
 
 //! Part 1, the bare engine: read, write, flush and compare-I/O by byte offset.
 //! No allocator, no slips, no locks, no O_DIRECT. Reads, writes and flushes
 //! take `&self`, so they may run at the same time. The engine promises NOTHING
 //! about overlapping ranges: the caller keeps writers apart (AS-013, AS-030).
 
-use std::fs::OpenOptions;
+use std::fs::{File, OpenOptions};
 use std::io;
-use std::os::fd::AsRawFd;
-use std::os::unix::fs::{FileTypeExt, OpenOptionsExt};
+use std::os::fd::{AsRawFd, IntoRawFd};
+use std::os::unix::fs::{FileExt, FileTypeExt, OpenOptionsExt};
 use std::path::Path;
 
-use crate::device::{Device, FileDevice};
+// --- Device: the only part that talks to the OS. [PROPOSAL] A trait, so tests
+// can put a RAM device with faults under the same engine code. ---
+
+/// Each call is ONE OS call and may move fewer bytes than asked.
+/// `&self`: calls may run at the same time.
+pub trait Device {
+    fn read(&self, buf: &mut [u8], offset: u64) -> io::Result<usize>;
+    fn write(&self, data: &[u8], offset: u64) -> io::Result<usize>;
+    /// `fdatasync`.
+    fn flush(&self) -> io::Result<()>;
+    fn close(self) -> io::Result<()>;
+}
+
+/// A block device or an image file.
+pub struct FileDevice(pub(crate) File);
+
+impl Device for FileDevice {
+    fn read(&self, buf: &mut [u8], offset: u64) -> io::Result<usize> {
+        self.0.read_at(buf, offset)
+    }
+    fn write(&self, data: &[u8], offset: u64) -> io::Result<usize> {
+        self.0.write_at(data, offset)
+    }
+    fn flush(&self) -> io::Result<()> {
+        // `fdatasync` skips metadata such as the modified time.
+        self.0.sync_data()
+    }
+    fn close(self) -> io::Result<()> {
+        // Dropping a `File` hides the close error, so close by hand.
+        let fd = self.0.into_raw_fd();
+        // SAFETY: `into_raw_fd` gave us sole ownership of `fd`.
+        if unsafe { libc::close(fd) } == 0 {
+            Ok(())
+        } else {
+            Err(io::Error::last_os_error())
+        }
+    }
+}
+
+// --- Engine ---
 
 /// From `linux/fs.h`.
 const BLKSSZGET: libc::c_ulong = 0x1268;
